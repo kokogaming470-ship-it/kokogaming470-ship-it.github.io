@@ -163,6 +163,8 @@ let profiles = {};                      // id -> profile
 let convs = [];                         // محادثات
 let blocks = [];                        // [{blocker_id,blocked_id,created_at}]
 let noV5 = false;                       // فشل قراءة جدول الحظر = ملف SQL v5 لسه ما اتشغّلش
+// قدرات القاعدة: بتتظبط لوحدها مع كل قراءة، فلو ملف v5 اتشغّل بترجع كاملة تلقائي
+const CAP = { convExtra: true, memberRead: true, msgExtra: true, reactions: true, blocks: true };
 let activeId = null;
 let selectMode = false;
 let selected = new Set();
@@ -271,11 +273,16 @@ async function loadBlocks() {
   return blockSig() !== before;
 }
 async function loadConvs() {
-  const [cs, ms, last] = await Promise.all([
-    sb.from('conversations').select('id,is_group,name,created_by,created_at,avatar,about'),
-    sb.from('members').select('conversation_id,user_id,muted,muted_until,last_read_at'),
-    sb.from('messages').select('id,conversation_id,sender_id,body,created_at,kind,file_path,file_name').order('created_at', { ascending: false }).limit(300)
-  ]);
+  // كل قراءة بتحاول بالأعمدة الكاملة، ولو العمود مش موجود بترجع للأعمدة الأساسية بدل ما القايمة تفضل فاضية
+  let cs = await sb.from('conversations').select('id,is_group,name,created_by,created_at,avatar,about');
+  CAP.convExtra = !cs.error;
+  if (cs.error) cs = await sb.from('conversations').select('id,is_group,name,created_by,created_at');
+  let ms = await sb.from('members').select('conversation_id,user_id,muted,muted_until,last_read_at');
+  CAP.memberRead = !ms.error;
+  if (ms.error) ms = await sb.from('members').select('conversation_id,user_id,muted');
+  let last = await sb.from('messages').select('id,conversation_id,sender_id,body,created_at,kind,file_path,file_name').order('created_at', { ascending: false }).limit(300);
+  CAP.msgExtra = !last.error;
+  if (last.error) last = await sb.from('messages').select('id,conversation_id,sender_id,body,created_at').order('created_at', { ascending: false }).limit(300);
   const members = ms.data || [];
   await loadProfiles([...new Set(members.map(m => m.user_id).concat((last.data || []).map(m => m.sender_id)))]);
   convs = (cs.data || []).map(c => ({
@@ -291,7 +298,8 @@ const other = c => profiles[(c.members.find(m => m.user_id !== me.id) || {}).use
 const convName = c => c.is_group ? (c.name || 'جروب') : ((other(c) || {}).display_name || 'مستخدم');
 const isMuted = c => { const m = c.members.find(x => x.user_id === me.id) || {}; return !!m.muted || !!(m.muted_until && new Date(m.muted_until) > new Date()); };
 async function setMute(ids, ms) {   // ms: null = unmute, 0 = until I turn it on, number = duration
-  const patch = ms === null ? { muted: false, muted_until: null } : ms === 0 ? { muted: true, muted_until: null } : { muted: false, muted_until: new Date(Date.now() + ms).toISOString() };
+  if (!CAP.memberRead && ms !== null) { toast('الكتم بمدة محتاج ملف supabase-update-v5.sql في Supabase'); return false; }
+  const patch = !CAP.memberRead ? { muted: ms === 0 } : ms === null ? { muted: false, muted_until: null } : ms === 0 ? { muted: true, muted_until: null } : { muted: false, muted_until: new Date(Date.now() + ms).toISOString() };
   const { data, error } = await sb.from('members').update(patch).eq('user_id', me.id).in('conversation_id', ids).select('conversation_id');
   if (error || !data || !data.length) { toast('الكتم ما اشتغلش، شغّل supabase-update-v5.sql في Supabase'); return false; }
   await loadConvs(); renderSide(); renderMain(); toast(ms === null ? 'اتفتح الصوت' : 'اتكتم'); return true;
@@ -457,13 +465,13 @@ function membersSheet(c) {
   const avPick = el('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: async e => {
     const f = e.target.files[0]; if (!f) return;
     try { const d = await resizeImage(f, 320); const { error } = await sb.from('conversations').update({ avatar: d }).eq('id', c.id);
-      if (error) return toast('حصل خطأ'); await loadConvs(); renderSide(); renderMain(); toast('اتحفظت صورة الجروب'); } catch (_) { toast('الصورة مش شغالة'); }
+      if (error) { CAP.convExtra = false; return toast('صورة الجروب محتاجة ملف supabase-update-v5.sql في Supabase'); } await loadConvs(); renderSide(); renderMain(); toast('اتحفظت صورة الجروب'); } catch (_) { toast('الصورة مش شغالة'); }
   } });
   const about = el('input', { type: 'text', value: c.about || '', maxlength: '120', placeholder: 'وصف قصير للجروب' });
   const m = sheet([
     el('div', { style: 'display:flex;gap:12px;align-items:center;margin-bottom:10px' }, groupAvatar(c.avatar), el('div', { style: 'flex:1' }, el('h3', { style: 'margin:0' }, convName(c)), el('small', { style: 'color:var(--mut)' }, c.members.length + ' أعضاء'))),
     canEdit ? el('button', { class: 'btn sec', style: 'margin-top:0', onclick: () => avPick.click() }, '🖼 غيّر صورة الجروب') : null, avPick,
-    canEdit ? [el('label', {}, 'وصف الجروب'), about, el('button', { class: 'btn sec', onclick: async () => { const { error } = await sb.from('conversations').update({ about: about.value.trim() }).eq('id', c.id); if (error) return toast('حصل خطأ'); await loadConvs(); m.remove(); toast('اتحفظ'); } }, 'حفظ الوصف')] : (c.about ? el('p', { style: 'color:var(--mut);font-size:13px;margin:0 0 8px' }, c.about) : null),
+    canEdit ? [el('label', {}, 'وصف الجروب'), about, el('button', { class: 'btn sec', onclick: async () => { const { error } = await sb.from('conversations').update({ about: about.value.trim() }).eq('id', c.id); if (error) { CAP.convExtra = false; return toast('وصف الجروب محتاج ملف supabase-update-v5.sql في Supabase'); } await loadConvs(); m.remove(); toast('اتحفظ'); } }, 'حفظ الوصف')] : (c.about ? el('p', { style: 'color:var(--mut);font-size:13px;margin:0 0 8px' }, c.about) : null),
     ...list,
     el('button', { class: 'btn sec', onclick: () => { m.remove(); addMembersSheet(c); } }, '➕ ضيف أعضاء'),
     canEdit ? el('button', { class: 'btn sec', onclick: () => { m.remove(); renameGroup(c); } }, '✏️ غيّر اسم الجروب') : null,
@@ -479,8 +487,10 @@ async function openConv(id) {
 async function markRead(cid) {
   if (!cid || !me) return;
   const c = conv(cid); if (!c) return;
+  if (!CAP.memberRead) return;
   const now = new Date().toISOString();
-  await sb.from('members').update({ last_read_at: now }).eq('conversation_id', cid).eq('user_id', me.id);
+  const { error } = await sb.from('members').update({ last_read_at: now }).eq('conversation_id', cid).eq('user_id', me.id);
+  if (error) { CAP.memberRead = false; return; }
   const row = c.members.find(x => x.user_id === me.id); if (row) row.last_read_at = now;
 }
 function openTyping(cid) {
@@ -631,14 +641,17 @@ async function openMsgActions(m, c) {
 }
 async function reactTo(m, emoji) {
   const mine = (reactions.get(String(m.id)) || []).find(r => r.user_id === me.id);
-  if (mine && mine.emoji === emoji) await sb.from('reactions').delete().eq('message_id', m.id).eq('user_id', me.id);
-  else await sb.from('reactions').upsert({ message_id: m.id, user_id: me.id, emoji });
+  const { error } = (mine && mine.emoji === emoji)
+    ? await sb.from('reactions').delete().eq('message_id', m.id).eq('user_id', me.id)
+    : await sb.from('reactions').upsert({ message_id: m.id, user_id: me.id, emoji });
+  if (error) { CAP.reactions = false; toast('التفاعلات محتاجة ملف supabase-update-v5.sql في Supabase'); return; }
   await loadReactions(m.conversation_id);
   renderMsgs(activeId);
 }
 async function loadReactions(cid) {
   if (!cid) return;
   const { data, error } = await sb.from('reactions').select('message_id,user_id,emoji,messages!inner(conversation_id)').eq('messages.conversation_id', cid);
+  CAP.reactions = !error;
   if (error || !data) return;
   const ids = new Set(allMsgs(cid).map(m => String(m.id)));
   [...reactions.keys()].forEach(k => { if (ids.has(k)) reactions.delete(k); });
@@ -684,7 +697,9 @@ async function sendText() {
   const payload = { conversation_id: c.id, body: t };
   if (replyTo) payload.reply_to = replyTo.id;
   replyTo = null;
-  const { data, error } = await sb.from('messages').insert(payload).select('*').single();
+  let sent = await sb.from('messages').insert(payload).select('*').single();
+  if (sent.error && payload.reply_to) { delete payload.reply_to; sent = await sb.from('messages').insert(payload).select('*').single(); if (!sent.error) toast('الرد على رسالة محتاج ملف supabase-update-v5.sql في Supabase'); }
+  const { data, error } = sent;
   const p2 = (pendMsgs.get(c.id) || []).filter(x => x.id !== tmp.id); pendMsgs.set(c.id, p2);
   if (error) { toast('الرسالة ما اتبعتتش'); inp.value = t; renderMsgs(c.id); return; }
   if (data) { cacheMerge(c.id, [data]); const cc = conv(c.id); if (cc) cc.last = data; }
@@ -1417,9 +1432,11 @@ function subscribeAll() {
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: 'user_id=eq.' + me.id }, async () => { await loadConvs(); renderSide(); renderMain(); })
     .subscribe();
-  sb.channel('react-' + me.id)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, async () => { if (activeId) { await loadReactions(activeId); renderMsgs(activeId); } })
-    .subscribe();
+  if (CAP.reactions) {
+    sb.channel('react-' + me.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reactions' }, async () => { if (activeId) { await loadReactions(activeId); renderMsgs(activeId); } })
+      .subscribe();
+  }
   if (!noV5) {
     sb.channel('blocks-' + me.id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'blocks' }, async () => { await loadBlocks(); renderSide(); renderMain(); })
