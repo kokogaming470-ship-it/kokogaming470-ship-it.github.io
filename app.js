@@ -2,10 +2,10 @@
 ;
 (() => {
 'use strict';
-const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzBBMEIwRiIvPjxnIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0Q5QjI2QSIgc3Ryb2tlLXdpZHRoPSIzMCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMzk2IDE5OGE5MiA5MiAwIDEgMS0xODQgMCA5MiA5MiAwIDEgMSAxODQgMCIvPjxwYXRoIGQ9Ik0yMjggMjYyYy0xOCA1OC01NiA5Mi05NCA4OC0yMi0zLTI4LTIyLTE0LTM0Ii8+PC9nPjwvc3ZnPg==';
+const LOGO = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj48cmVjdCB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgcng9IjExMiIgZmlsbD0iIzBBMEIwRiIvPgo8ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwLjEiIHkxPSIwIiB4Mj0iMC45IiB5Mj0iMSI+CjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0YyRENBRSIvPjxzdG9wIG9mZnNldD0iLjQ1IiBzdG9wLWNvbG9yPSIjRDlCMjZBIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjQTg3QzNBIi8+CjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPgo8cGF0aCBkPSJNIDM5MC45NSAzMTcuODIgQyAzODUuNzAgMzI0Ljk0IDM3Mi40MiAzNDkuMzEgMzU5LjQ4IDM2MC41NyBDIDM0Ni41NCAzNzEuODMgMzI5LjM4IDM4MC4yMiAzMTMuMzAgMzg1LjM3IEMgMjk3LjIyIDM5MC41MiAyNzkuNzUgMzkwLjkwIDI2My4wMSAzOTEuNDkgQyAyNDYuMjYgMzkyLjA4IDIyOS4yNCAzOTIuNTggMjEyLjgzIDM4OC45MiBDIDE5Ni40MiAzODUuMjcgMTc4LjU0IDM3OS4yOSAxNjQuNTYgMzY5LjU3IEMgMTUwLjU4IDM1OS44NSAxMzguNjcgMzQ1LjE5IDEyOC45NSAzMzAuNjIgQyAxMTkuMjQgMzE2LjA1IDExMC43MyAyOTkuMjkgMTA2LjI3IDI4Mi4xMiBDIDEwMS44MSAyNjQuOTYgOTguOTggMjQ0Ljg5IDEwMi4yMCAyMjcuNjQgQyAxMDUuNDIgMjEwLjM5IDExNS40MyAxOTIuODAgMTI1LjYwIDE3OC42MCBDIDEzNS43NyAxNjQuNDAgMTQ5LjY4IDE1Mi44MCAxNjMuMjQgMTQyLjQyIEMgMTc2LjgwIDEzMi4wNCAxOTEuMjggMTIxLjk1IDIwNi45NSAxMTYuMzIgQyAyMjIuNjIgMTEwLjY5IDI0MC42MCAxMDguMjcgMjU3LjI1IDEwOC42NSBDIDI3My45MCAxMDkuMDQgMjkwLjYwIDExMy41NCAzMDYuODYgMTE4LjY1IEMgMzIzLjExIDEyMy43NiAzNDAuNTMgMTI5LjQwIDM1NC44MSAxMzkuMzMgQyAzNjkuMDggMTQ5LjI3IDM4My44NCAxNjMuMDMgMzkyLjQ5IDE3OC4yOCBDIDQwMS4xNCAxOTMuNTIgNDA0LjM0IDIyMi4wNiA0MDYuNzEgMjMwLjgyICIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI2cpIiBzdHJva2Utd2lkdGg9IjI4IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPGcgZmlsbD0iI0Q5QjI2QSI+PGNpcmNsZSBjeD0iMjA0IiBjeT0iMjU4IiByPSIxMyIvPjxjaXJjbGUgY3g9IjI1NiIgY3k9IjI2OCIgcj0iMTAiLz48Y2lyY2xlIGN4PSIzMDYiIGN5PSIyNTUiIHI9IjcuNSIvPjwvZz4KPC9zdmc+';
   const $app = document.getElementById('app'); { const f = document.getElementById('fail'); if (f) f.remove(); }
 const cfg0 = window.LAMMA_CONFIG || {};
-const APP_NAME = String(cfg0.APP_NAME || 'صِلة').trim();
+const APP_NAME = String(cfg0.APP_NAME || 'الشلة الفرفوشة').trim();
 function normCfg(c) {
   const strip = v => String(v || '').trim().replace(/^["'`]+|["'`,;]+$/g, '').trim();
   let url = strip(c.SUPABASE_URL), key = strip(c.SUPABASE_ANON_KEY), problem = null;
@@ -140,7 +140,11 @@ const NAME = APP_NAME;
 document.title = NAME;
 (function splash() {
   const s = document.getElementById('sname'); if (s) s.append(NAME);
-  setTimeout(() => { const sp = document.getElementById('splash'); if (!sp) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 900); }, 5600);
+  const sp = document.getElementById('splash'); if (!sp) return;
+  let done = false;
+  const go = () => { if (done) return; done = true; sp.classList.add('out'); setTimeout(() => sp.remove(), 750); };
+  const t = setTimeout(go, 3900);
+  sp.addEventListener('pointerdown', () => { clearTimeout(t); go(); }, { once: true });
 })();
 
 // ---------- setup screen ----------
@@ -219,20 +223,32 @@ function authView() {
       if (mode === 'signup' && !r.data.session) err.textContent = 'التسجيل تم بس لازم توقف Confirm email في إعدادات Supabase';
     };
     const btn = el('button', { class: 'btn', onclick: submit }, mode === 'login' ? 'دخول' : 'إنشاء حساب');
+    const ic = d => { const w = document.createElement('span'); w.className = 'ic'; w.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; return w; };
     [u, p, dn].forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); }));
-    root.append(el('div', { class: 'panel' },
-      el('img', { class: 'lg', src: LOGO, alt: '' }),
-      el('h1', {}, NAME),
-      el('p', { class: 'sub' }, mode === 'login' ? 'ادخل بحسابك' : 'اعمل حسابك في ثواني'),
-      el('label', {}, 'اسم المستخدم'), u,
-      mode === 'signup' ? [el('label', {}, 'الاسم'), dn, el('label', {}, 'لونك'),
-        el('div', { class: 'colors' }, COLORS.map(c => el('i', { class: c === color ? 'on' : '', style: `background:${c}`, onclick: e => { color = c; e.target.parentNode.querySelectorAll('i').forEach(i => i.classList.remove('on')); e.target.classList.add('on'); } })))] : null,
-      el('label', {}, 'كلمة المرور'), p, err, btn,
-      el('button', { class: 'link', onclick: () => { mode = mode === 'login' ? 'signup' : 'login'; render(); } }, mode === 'login' ? 'معنديش حساب، سجل' : 'عندي حساب، ادخل'),
-      el('div', { class: 'dlrow' },
-        el('button', { onclick: () => downloadSheet('android') }, '⬇️ أندرويد'),
-        el('button', { onclick: () => downloadSheet('pc') }, '💻 كمبيوتر'),
-        el('button', { onclick: () => downloadSheet('ios') }, ' آيفون'))));
+    const brand = el('aside', { class: 'brand' },
+      el('img', { class: 'mk6', src: LOGO, alt: '' }),
+      el('h2', {}, NAME),
+      el('p', {}, 'مكان واحد للشلة كلها: رسايل وصور وفيديوهات ومكالمات صوت وفيديو. من غير إعلانات، ومن غير ما تسيب حد.'),
+      el('ul', {},
+        el('li', {}, el('em', {}, '✓'), el('span', {}, el('b', {}, 'كل حاجة في مكانها'), ' — رسايل، ملفات لحد ٥٠ ميجا، ملصقات ومقاطع متحركة.')),
+        el('li', {}, el('em', {}, '✓'), el('span', {}, el('b', {}, 'مكالمات ومجموعات'), ' — صوت وفيديو، ومكالمة جماعية للشلة كلها.')),
+        el('li', {}, el('em', {}, '✓'), el('span', {}, el('b', {}, 'على كل الأجهزة'), ' — موبايل وكمبيوتر بنفس الحساب، وشكل واحد.'))));
+    root.append(el('div', { class: 'auth-grid' },
+      brand,
+      el('div', { class: 'side-form' }, el('div', { class: 'panel' },
+        el('img', { class: 'lg', src: LOGO, alt: '' }),
+        el('h1', {}, mode === 'login' ? 'أهلاً بيك' : 'حساب جديد'),
+        el('p', { class: 'sub' }, mode === 'login' ? 'ادخل بحسابك وكمّل الكلام' : 'اعمل حسابك في ثواني'),
+        el('label', {}, 'اسم المستخدم'), u,
+        mode === 'signup' ? [el('label', {}, 'الاسم'), dn, el('label', {}, 'لونك'),
+          el('div', { class: 'colors' }, COLORS.map(c => el('i', { class: c === color ? 'on' : '', style: `background:${c}`, onclick: e => { color = c; e.target.parentNode.querySelectorAll('i').forEach(i => i.classList.remove('on')); e.target.classList.add('on'); } })))] : null,
+        el('label', {}, 'كلمة المرور'), p, err, btn,
+        el('button', { class: 'link', onclick: () => { mode = mode === 'login' ? 'signup' : 'login'; render(); } }, mode === 'login' ? 'معنديش حساب، سجل' : 'عندي حساب، ادخل'),
+        el('div', { class: 'install' },
+          el('a', { href: DL.apk, download: 'shilla-android.apk' }, ic('<rect x="6" y="9" width="12" height="10" rx="3"/><path d="M8.6 9 7 5.6M15.4 9 17 5.6M9.8 13h.01M14.2 13h.01"/>'), 'أندرويد'),
+          el('button', { onclick: () => downloadSheet('pc') }, ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/>'), 'كمبيوتر'),
+          el('button', { onclick: () => downloadSheet('ios') }, ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5.4h2"/>'), 'آيفون')),
+        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات')))));
   };
   render();
   return root;
@@ -778,7 +794,7 @@ function profileSheet() {
       if (error) return toast('حصل خطأ');
       me = { ...me, display_name: name, color, avatar: avatarData }; profiles[me.id] = me; m.remove(); renderSide(); renderMain(); toast('اتحفظ');
     } }, 'حفظ'),
-    el('button', { class: 'btn sec', onclick: () => { m.remove(); downloadSheet('android'); } }, '⬇️ حمّل صِلة على جهازك'),
+    el('button', { class: 'btn sec', onclick: () => { m.remove(); downloadSheet('android'); } }, '⬇️ حمّل التطبيق على جهازك'),
     el('button', { class: 'btn sec', onclick: () => { m.remove(); blockedListSheet(); } }, 'المحظورين'),
     installRow(),
     el('button', { class: 'btn sec', onclick: async () => { m.remove(); await sb.auth.signOut(); } }, 'تسجيل خروج')]);
@@ -930,25 +946,32 @@ function mediaSheet(c) {
 }
 
 // ---------- download ----------
+const DL = { apk: 'shilla-android.apk', pc: '' };
 function downloadSheet(which) {
-  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  const steps = (t) => el('p', { style: 'color:var(--mut);font-size:13px;line-height:2;margin:6px 0' }, t);
+  const steps = (t) => el('p', { style: 'color:var(--mut);font-size:13px;line-height:2;margin:6px 0;white-space:pre-line' }, t);
   const tab = k => el('button', { class: 'ib', style: 'width:auto;padding:0 14px;height:34px;font-size:13px;' + (which === k ? 'background:var(--gold);color:#141208' : ''), onclick: () => { box.remove(); downloadSheet(k); } }, k === 'android' ? 'أندرويد' : k === 'pc' ? 'كمبيوتر' : 'آيفون');
+  const big = { class: 'btn', style: 'display:block;text-align:center;text-decoration:none' };
   const body = [];
   if (which === 'android') {
-    body.push(el('h3', {}, 'صِلة على الأندرويد'));
-    body.push(steps('١) افتح الموقع في Chrome على الموبايل.\n٢) اضغط قايمة ⋮ فوق على اليمين.\n٣) اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».\n٤) هتلاقي أيقونة صِلة على الشاشة زي أي تطبيق، وتفتح ملء الشاشة.'));
-    body.push(el('div', { class: 'hint' }, 'مفيش ملف APK هنا: بناء APK محتاج أدوات أندرويد (Android Studio) مش متاحة على السيرفر. التثبيت من المتصفح بيديك نفس الشكل والأداء، وبيشتغل أوفلاين في الواجهة.'));
+    body.push(el('h3', {}, NAME + ' على الأندرويد'));
+    body.push(el('a', Object.assign({ href: DL.apk, download: 'shilla-android.apk' }, big), '⬇️ نزّل ملف التثبيت (APK)'));
+    body.push(steps('١) اضغط الزرار اللي فوق، الملف هينزل في التنزيلات.\n٢) افتحه واضغط «تثبيت».\n٣) لو ظهر تحذير «مصادر غير معروفة» أو Play Protect، اختار «تثبيت على أي حال» — الملف موقّع ومش من متجر.'));
+    body.push(el('div', { class: 'hint' }, 'التطبيق بيفتح نفس الموقع، وبياخد الكاميرا والميك ورفع الملفات.'));
   } else if (which === 'pc') {
-    body.push(el('h3', {}, 'صِلة على الكمبيوتر'));
-    body.push(steps('١) افتح الموقع في Chrome أو Edge.\n٢) من أيقونة التثبيت ⊕ اللي في شريط العنوان، اضغط «تثبيت».\n٣) التطبيق هيتفتح في نافذة لوحدها وله أيقونة في قايمة ابدأ.'));
-    body.push(el('div', { class: 'hint' }, 'بشتغل على ويندوز وماك ولينكس من غير أي تحميل إضافي.'));
+    body.push(el('h3', {}, NAME + ' على الكمبيوتر'));
+    if (DL.pc) {
+      body.push(el('a', Object.assign({ href: DL.pc, target: '_blank', rel: 'noopener' }, big), '⬇️ نزّل نسخة ويندوز'));
+      body.push(steps('١) الملف مضغوط، فك الضغط في أي مكان.\n٢) شغّل Sila.exe — مش محتاج تثبيت ولا صلاحيات أدمن.\n٣) لو ويندوز ظهر تحذير SmartScreen: More info ← Run anyway.'));
+    } else {
+      body.push(el('div', { class: 'hint' }, 'نسخة ويندوز المحمولة لسه بترفع على لينك تحميل. لحد ما تجهز، تقدر تثبّت الموقع كتطبيق من المتصفح — نفس النافذة ونفس الأيقونة.'));
+      if (installEvt) body.push(el('button', { class: 'btn', onclick: async () => { installEvt.prompt(); installEvt = null; box.remove(); } }, '⬇️ ثبّت من المتصفح دلوقتي'));
+      body.push(steps('١) افتح الموقع في Chrome أو Edge على الكمبيوتر.\n٢) من أيقونة التثبيت ⊕ اللي في شريط العنوان اضغط «تثبيت».\n٣) التطبيق هيتفتح في نافذة لوحده وله أيقونة في قايمة ابدأ.'));
+    }
   } else {
-    body.push(el('h3', {}, 'صِلة على الآيفون'));
+    body.push(el('h3', {}, NAME + ' على الآيفون'));
     body.push(steps('١) افتح الموقع في Safari (مش Chrome).\n٢) اضغط زرار المشاركة ⬆️ تحت.\n٣) اختار «إضافة إلى الشاشة الرئيسية».'));
-    body.push(el('div', { class: 'hint' }, 'مفيش تطبيق على App Store: نشر تطبيق iOS محتاج حساب مطور بفلوس (٩٩ دولار في السنة)، وإحنا مجانيين بالكامل. الإضافة للشاشة الرئيسية بتدي نفس التجربة.'));
+    body.push(el('div', { class: 'hint' }, 'مفيش تطبيق على App Store: نشر تطبيق iOS محتاج حساب مطور بـ ٩٩ دولار في السنة، وإحنا مجانيين بالكامل. الإضافة للشاشة الرئيسية بتدي نفس التجربة تقريبًا.'));
   }
-  if (installEvt && (which === 'android' || which === 'pc')) body.push(el('button', { class: 'btn', onclick: async () => { installEvt.prompt(); installEvt = null; box.remove(); } }, '⬇️ ثبّت دلوقتي'));
   body.push(el('button', { class: 'btn sec', onclick: () => { box.remove(); copyLink(); } }, 'انسخ لينك الموقع'));
   const box = sheet([el('div', { class: 'erow', style: 'margin-bottom:8px' }, tab('android'), tab('pc'), tab('ios')), ...body]);
 }

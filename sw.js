@@ -1,4 +1,4 @@
-const V = 'sila-v5';
+const V = 'shilla-v6';
 const CORE = ['./', 'index.html', 'app.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(async c => { await Promise.all(CORE.map(u => c.add(u).catch(() => {}))); }).then(() => self.skipWaiting()));
