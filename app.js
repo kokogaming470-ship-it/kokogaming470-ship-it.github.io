@@ -60,6 +60,8 @@ const ICONS = {
   stop: [['rect', { x: 7, y: 7, width: 10, height: 10, rx: 2.5, fill: 'currentColor', stroke: 'none' }]],
   screen: [['rect', { x: 3, y: 4.5, width: 18, height: 12, rx: 2 }], ['path', { d: 'M8 20h8M12 16.5V20' }]],
   people: [['circle', { cx: 9, cy: 8.2, r: 3.2 }], ['path', { d: 'M2.6 19c.6-3.4 3.3-5.3 6.4-5.3s5.8 1.9 6.4 5.3' }], ['path', { d: 'M16.2 5.4a3.2 3.2 0 0 1 0 5.9' }], ['path', { d: 'M17.6 13.9c2.2.6 3.5 2.3 3.9 5.1' }]],
+  edit: [['path', { d: 'M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z' }], ['path', { d: 'M14.5 7.5l3 3' }]],
+  checks: [['rect', { x: 4, y: 4, width: 16, height: 16, rx: 3 }], ['path', { d: 'M8.5 12.2l2.4 2.4 4.6-5' }]],
   lock: [['rect', { x: 4.6, y: 10.6, width: 14.8, height: 9.8, rx: 2.6 }], ['path', { d: 'M8 10.6V7.6a4 4 0 0 1 8 0v3' }]],
   hang: [['path', { d: 'M4 9.5c4.5-3 11.5-3 16 0v3.2l-3.6 1.1-1.1-2.6c-2.1-.6-4.5-.6-6.6 0L7.6 13.8 4 12.7z' }]]
 };
@@ -142,8 +144,8 @@ document.title = NAME;
   const s = document.getElementById('sname'); if (s) s.append(NAME);
   const sp = document.getElementById('splash'); if (!sp) return;
   let done = false;
-  const go = () => { if (done) return; done = true; sp.classList.add('out'); setTimeout(() => sp.remove(), 750); };
-  const t = setTimeout(go, 3900);
+  const go = () => { if (done) return; done = true; sp.classList.add('out'); setTimeout(() => sp.remove(), 420); };
+  const t = setTimeout(go, 1900);
   sp.addEventListener('pointerdown', () => { clearTimeout(t); go(); }, { once: true });
 })();
 
@@ -324,7 +326,7 @@ function renderSide() {
   const list = el('div', { class: 'list' });
   const q = filter.trim().toLowerCase();
   const items = convs.filter(c => !q || convName(c).toLowerCase().includes(q));
-  if (!items.length) list.append(el('div', { class: 'empty' }, el('img', { src: LOGO, alt: '' }), el('div', {}, convs.length ? 'مفيش نتائج' : 'ابدأ محادثة جديدة بزرار ✏️')));
+  if (!items.length) list.append(el('div', { class: 'empty' }, el('img', { src: LOGO, alt: '' }), el('div', {}, convs.length ? 'مفيش نتائج' : 'ابدأ محادثة جديدة بزرار «جديد»')));
   items.forEach((c, i) => {
     const o = c.is_group ? null : other(c);
     const blk = !!(o && blockedBy(o.id));
@@ -343,7 +345,7 @@ function renderSide() {
       el('div', { onclick: profileSheet, style: 'cursor:pointer' }, avatar(me, 'sm')),
       el('h2', {}, selectMode ? `تم تحديد ${selected.size}` : 'الدردشات'),
       selectMode ? el('button', { class: 'ib', title: 'خروج', onclick: () => { selectMode = false; selected.clear(); renderSide(); } }, '✕')
-        : [el('button', { class: 'ib', title: 'تحديد', onclick: () => { selectMode = true; renderSide(); } }, '☑️'), el('button', { class: 'ib', title: 'جديد', onclick: newSheet }, '✏️')]),
+        : [el('button', { class: 'ib', title: 'تحديد', onclick: () => { selectMode = true; renderSide(); } }, ico('checks', 18)), el('button', { class: 'ib', title: 'جديد', onclick: newSheet }, ico('edit', 18))]),
     selectMode ? el('div', { class: 'bar' },
       el('button', { class: 'btn sec', onclick: () => bulkMute(true) }, '🔕 كتم'),
       el('button', { class: 'btn sec', onclick: () => bulkMute(false) }, '🔔 إلغاء الكتم'),
@@ -435,7 +437,7 @@ function convMenu(c) {
   if (c.is_group) {
     items.push(el('button', { class: 'btn sec', onclick: () => { m.remove(); addMembersSheet(c); } }, '➕ ضيف أعضاء'));
     items.push(el('button', { class: 'btn sec', onclick: () => { m.remove(); membersSheet(c); } }, '👥 الأعضاء'));
-    if (c.created_by === me.id) items.push(el('button', { class: 'btn sec', onclick: () => { m.remove(); renameGroup(c); } }, '✏️ غيّر اسم الجروب'));
+    if (c.created_by === me.id) items.push(el('button', { class: 'btn sec', onclick: () => { m.remove(); renameGroup(c); } }, ico('edit', 16), ' غيّر اسم الجروب'));
     items.push(el('button', { class: 'btn sec', onclick: () => { m.remove(); muteSheet([c.id], isMuted(c)); } }, '🔕 كتم'));
   } else if (o) {
     const bm = iBlocked(o.id);
@@ -474,7 +476,7 @@ function membersSheet(c) {
     canEdit ? [el('label', {}, 'وصف الجروب'), about, el('button', { class: 'btn sec', onclick: async () => { const { error } = await sb.from('conversations').update({ about: about.value.trim() }).eq('id', c.id); if (error) { CAP.convExtra = false; return toast('وصف الجروب محتاج ملف supabase-update-v5.sql في Supabase'); } await loadConvs(); m.remove(); toast('اتحفظ'); } }, 'حفظ الوصف')] : (c.about ? el('p', { style: 'color:var(--mut);font-size:13px;margin:0 0 8px' }, c.about) : null),
     ...list,
     el('button', { class: 'btn sec', onclick: () => { m.remove(); addMembersSheet(c); } }, '➕ ضيف أعضاء'),
-    canEdit ? el('button', { class: 'btn sec', onclick: () => { m.remove(); renameGroup(c); } }, '✏️ غيّر اسم الجروب') : null,
+    canEdit ? el('button', { class: 'btn sec', onclick: () => { m.remove(); renameGroup(c); } }, ico('edit', 16), ' غيّر اسم الجروب') : null,
     el('button', { class: 'btn sec', style: 'color:var(--red)', onclick: async () => { m.remove(); if (await confirmBox('تخرج من الجروب؟', 'خروج')) { await sb.from('members').delete().eq('conversation_id', c.id).eq('user_id', me.id); activeId = null; await loadConvs(); shell(); } } }, '🚪 خروج من الجروب')]);
 }
 async function openConv(id) {
