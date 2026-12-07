@@ -1322,6 +1322,7 @@ async function startCall(peer, video, c) {
   await joinCallChannel();
   const invite = () => sendOnce('inbox:' + peer.id, { t: 'invite', callId: id, from: me.id, video });
   invite();
+  sendPush(peer.id, { title: me.display_name + ' بيرن عليك', body: video ? 'مكالمة فيديو' : 'مكالمة صوت', kind: 'call', tag: 'call-' + id });
   let tries = 1;
   call.inviteTimer = setInterval(() => {
     if (!call || call.id !== id || call.acked || call.state !== 'calling') { clearInterval(call && call.inviteTimer); return; }
@@ -1537,7 +1538,7 @@ async function joinGroupCall(c, video, ring, ringIds) {
   gcallUI();
   await gch[c.id].track({ call: true, video: !!video, share: false });
   if (ring) (ringIds && ringIds.length ? ringIds : c.members.filter(m => m.user_id !== me.id).map(m => m.user_id))
-    .forEach(u => sendOnce('inbox:' + u, { t: 'ginvite', cid: c.id, from: me.id, video: !!video }));
+    .forEach(u => { sendOnce('inbox:' + u, { t: 'ginvite', cid: c.id, from: me.id, video: !!video }); sendPush(u, { title: convName(c), body: me.display_name + ' بيرن في الجروب (' + (video ? 'فيديو' : 'صوت') + ')', kind: 'call', tag: 'gcall-' + c.id }); });
   gcall.tick = setInterval(() => { const t = document.getElementById('gtimer'); if (t && gcall) t.textContent = durText((Date.now() - gcall.t0) / 1000); }, 1000);
   onGPresence(c.id);
 }
@@ -1702,7 +1703,11 @@ function subscribeAll() {
       if (m.conversation_id === activeId) { renderMsgs(m.conversation_id); if (!document.hidden) markRead(m.conversation_id); }
       if (m.sender_id !== me.id && !isMuted(c)) {
         pingSound();
-        if (document.hidden) { document.title = '● ' + convName(c); if ('Notification' in window && Notification.permission === 'granted') try { new Notification(convName(c), { body: previewText(m).slice(0, 80), tag: c.id }); } catch (_) {} }
+        if (document.hidden) { flashTitle(convName(c)); if ('Notification' in window && Notification.permission === 'granted') try { new Notification(convName(c), { body: previewText(m).slice(0, 80), tag: c.id }); } catch (_) {} }
+      } else if (m.sender_id === me.id) {
+        const others = c.is_group ? c.members.filter(x => x.user_id !== me.id).map(x => x.user_id) : [(c.members.find(x => x.user_id !== me.id) || {}).user_id].filter(Boolean);
+        const pv = previewText(m).slice(0, 90);
+        others.forEach(u => sendPush(u, { title: convName(c), body: pv, kind: 'msg', tag: 'm-' + c.id }));
       }
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members' }, ({ new: r }) => {
@@ -1723,7 +1728,7 @@ function subscribeAll() {
       .subscribe();
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = NAME; });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) stopFlash(); });
 
 // ---------- last seen ----------
 let seenTimer = null;
@@ -1733,6 +1738,44 @@ function startHeartbeat() {
   beat(); seenTimer = setInterval(() => { beat(); refreshSeen(); setTimeout(() => { if (activeId && !rec) renderMsgs(activeId); }, 1500); loadBlocks().then(changed => { if (changed) { renderSide(); if (activeId) renderMain(); } }); }, 45000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { beat(); refreshSeen(); } });
 }
+
+// ---------- push (Web Push) ----------
+const VAPID_PUB = 'BPNaOEhgs6yCe9WwtbXUye8RbbcNvgvPQzaejF_zXEWfrtD1XEYJiJoXZz7IofOAPlnuXeCbjYp3Uox2Vvaz1Is';
+const b64u8 = s => { const p = '='.repeat((4 - s.length % 4) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map(c => c.charCodeAt(0))); };
+let swReg = null;
+async function swReady() { if (!('serviceWorker' in navigator)) return null; try { swReg = swReg || await navigator.serviceWorker.ready; return swReg; } catch (_) { return null; } }
+async function pushSubscribe(silent) {
+  if (!me || !('PushManager' in window) || !('Notification' in window)) return false;
+  if (silent && Notification.permission === 'default') return false;
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission().catch(() => 'denied');
+  if (perm !== 'granted') return false;
+  const reg = await swReady(); if (!reg) return false;
+  let sub = await reg.pushManager.getSubscription().catch(() => null);
+  if (!sub) { try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u8(VAPID_PUB) }); } catch (e) { return false; } }
+  const j = sub.toJSON ? sub.toJSON() : { endpoint: sub.endpoint, keys: {} }; const k = j.keys || {};
+  try { await sb.from('push_subs').upsert({ user_id: me.id, endpoint: j.endpoint, p256dh: k.p256dh, auth: k.auth, ua: String(navigator.userAgent).slice(0, 180) }, { onConflict: 'endpoint' }); } catch (_) { return false; }
+  return true;
+}
+function pushBanner() {
+  if (!me || !('Notification' in window) || !('PushManager' in window) || Notification.permission !== 'default') return;
+  if (localStorage.getItem('pushAsk') === 'no') return;
+  if (document.getElementById('pushbar')) return;
+  const bar = el('div', { id: 'pushbar', style: 'position:fixed;left:10px;right:10px;bottom:12px;z-index:140;display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:14px;background:#15161c;border:1px solid #D9B26A55;color:#EDE7DA;font-size:13px;box-shadow:0 10px 30px #0009' },
+    el('span', { style: 'flex:1;line-height:1.5' }, 'فعّل الإشعارات عشان المكالمات والرسايل توصلك والتطبيق مقفول'),
+    el('button', { class: 'btn', style: 'padding:6px 12px;font-size:13px', onclick: async () => { const ok = await pushSubscribe(false); toast(ok ? 'الإشعارات اتفعّلت' : 'المتصفح رفض الإشعارات'); bar.remove(); } }, 'تفعيل'),
+    el('button', { class: 'ib', onclick: () => { localStorage.setItem('pushAsk', 'no'); bar.remove(); } }, '✖'));
+  document.body.append(bar);
+}
+async function sendPush(to, payload) {
+  if (!to) return;
+  try {
+    const { data } = await sb.auth.getSession(); const s = data && data.session; if (!s) return;
+    await fetch(cfg.SUPABASE_URL + '/functions/v1/push', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.access_token, apikey: cfg.SUPABASE_ANON_KEY }, body: JSON.stringify(Object.assign({ to: to }, payload)) });
+  } catch (_) {}
+}
+let titleTimer = null;
+function flashTitle(t) { clearInterval(titleTimer); let on = false; document.title = '● ' + t; titleTimer = setInterval(() => { on = !on; document.title = (on ? '● ' : '○ ') + t; }, 900); }
+function stopFlash() { clearInterval(titleTimer); titleTimer = null; document.title = NAME; }
 
 // ---------- install (PWA) ----------
 let installEvt = null;
@@ -1755,9 +1798,8 @@ async function start(session) {
   await Promise.all([loadBlocks(), loadConvs()]);
   shell(); subscribeAll(); syncGroupChannels(); startHeartbeat(); refreshSeen();
   if (noV5) setTimeout(() => toast('في حاجات جديدة محتاجة ملف supabase-update-v5.sql في Supabase'), 1200);
-  if ('Notification' in window && Notification.permission === 'default') {
-    document.addEventListener('click', () => Notification.requestPermission(), { once: true });
-  }
+  pushBanner();
+  if ('Notification' in window && Notification.permission === 'granted') pushSubscribe(true);
 }
 let booted = false;
 sb.auth.onAuthStateChange((ev, session) => {
