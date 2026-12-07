@@ -268,7 +268,7 @@ function authView() {
           el('a', { href: DL.apk, download: 'shilla-android.apk' }, ic('<rect x="6" y="9" width="12" height="10" rx="3"/><path d="M8.6 9 7 5.6M15.4 9 17 5.6M9.8 13h.01M14.2 13h.01"/>'), 'أندرويد'),
           el('button', { onclick: () => downloadSheet('pc') }, ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/>'), 'كمبيوتر'),
           el('button', { onclick: () => downloadSheet('ios') }, ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5.4h2"/>'), 'آيفون')),
-        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.02')))));
+        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.03')))));
   };
   render();
   return root;
@@ -573,7 +573,22 @@ function renderMsgs(cid) {
 const urlCache = new Map();
 async function signed(path, dl) {
   if (/^https?:\/\//i.test(path)) return path;
-  const key = path + (dl ? '|d' : ''); const c = urlCache.get(key); if (c && c.exp > Date.now()) return c.url;
+  const key = path + (dl ? '|d' : '');
+  if (path.startsWith('r2:')) {
+    const c0 = urlCache.get(key); if (c0 && c0.exp > Date.now()) return c0.url;
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('no session');
+    const r = await fetch(cfg.SUPABASE_URL + '/functions/v1/media-url', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + session.access_token, apikey: cfg.SUPABASE_ANON_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ key: path.slice(3), dl: dl || '' })
+    });
+    if (!r.ok) throw new Error('media ' + r.status);
+    const jd = await r.json();
+    if (!jd.url) throw new Error('media no url');
+    urlCache.set(key, { url: jd.url, exp: Date.now() + Math.min(3300000, (jd.expires || 3600) * 800) });
+    return jd.url;
+  } const c = urlCache.get(key); if (c && c.exp > Date.now()) return c.url;
   const { data, error } = await sb.storage.from('attachments').createSignedUrl(path, 3600, dl ? { download: dl } : undefined);
   if (error) throw error; urlCache.set(key, { url: data.signedUrl, exp: Date.now() + 3300000 }); return data.signedUrl;
 }
@@ -837,8 +852,8 @@ async function r2Upload(cid, file, onProgress) {
     xhr.onerror = () => reject(new Error('put net'));
     xhr.send(file);
   });
-  if (jd.public_url) return jd.public_url;
-  throw new Error('no public url');
+  if (jd.key) return 'r2:' + jd.key;
+  throw new Error('no key');
 }
 async function sendFile(c, file, forceKind) {
   if (!file) return;
