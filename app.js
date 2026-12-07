@@ -116,7 +116,9 @@ function avatar(p, cls = '') {
     style: `background-color:${blocked ? '#2a2f4d' : safeColor(p && p.color)};${a ? `background-image:url(${a})` : ''}`
   }, blocked ? ico('lock', 18) : (a ? '' : initial(p)));
 }
-function isOnline(p) { return !!(p && p.last_seen && Date.now() - new Date(p.last_seen).getTime() < 100000); }
+const onlineIds = new Set();
+let presenceCh = null;
+function isOnline(p) { if (p && onlineIds.has(p.id)) return true; return !!(p && p.last_seen && Date.now() - new Date(p.last_seen).getTime() < 60000); }
 function seenText(p) {
   if (!p || !p.last_seen) return '';
   if (isOnline(p)) return 'متصل الآن';
@@ -1198,7 +1200,7 @@ function renderCall() {
     }
   }
   const live = c.state === 'connected';
-  const acts = el('div', { class: (live && c.video ? 'ov ' : 'acts ') + 'cbar' });
+  const acts = el('div', { class: (live && (c.video || c.peerSharing) ? 'ov ' : 'acts ') + 'cbar' });
   if (c.state === 'incoming') acts.append(el('button', { class: 'ib red', title: 'رفض', onclick: () => endCall(true, 'decline') }, ico('hang', 22)), el('button', { class: 'ib grn', title: 'رد', onclick: acceptCall }, ico('phone', 22)));
   else {
     if (live) {
@@ -1206,6 +1208,7 @@ function renderCall() {
       else if (canShare()) acts.append(hiBtn('screen', 'شير الشاشة', startShare1));
       acts.append(cbtn(c.micOn === false ? 'micoff' : 'mic', 'كتم المايك', toggleMic, c.micOn === false));
       acts.append(cbtn(c.inMuted ? 'speakeroff' : 'speaker', 'كتم الصوت', toggleInMute, !!c.inMuted));
+      if (c.shareAudio) acts.append(cbtn(c.shareAudio.enabled === false ? 'speakeroff' : 'speaker', 'صوت الشير', toggleShareAudio, c.shareAudio.enabled === false));
       acts.append(cbtn('chev', 'الأجهزة', deviceSheet, false));
       if (c.video) acts.append(cbtn(c.camOn === false ? 'camoff' : 'video', 'الكاميرا', toggleCam, c.camOn === false));
       if (c.video) acts.append(cbtn('stop', 'اقلب', flipCam, false));
@@ -1226,6 +1229,7 @@ function toggleMic() {
   const c = call; if (!c) return; const t = c.local.getAudioTracks()[0]; if (!t) return;
   t.enabled = !t.enabled; c.micOn = t.enabled; renderCall();
 }
+function toggleShareAudio() { const c = call; if (!c || !c.shareAudio) return; c.shareAudio.enabled = c.shareAudio.enabled === false; renderCall(); }
 function toggleInMute() {
   const c = call; if (!c) return; c.inMuted = !c.inMuted;
   [c.remoteEl, c.remoteVid].forEach(n => { if (n) n.muted = !!c.inMuted; });
@@ -1274,11 +1278,14 @@ function shareSender() {
 async function startShare1() {
   const c = call; if (!c || c.sharing) return;
   if (!canShare()) return toast('الجهاز ده (زي الآيفون) مش بيدعم مشاركة الشاشة');
-  let st; try { st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 12 }, audio: false }); } catch (_) { return; }
+  let st; try { st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 24, max: 30 }, width: { max: 1600 }, height: { max: 900 } }, audio: true }); } catch (_) { return; }
   const t = st.getVideoTracks()[0]; const s = shareSender();
   if (!s) { try { t.stop(); } catch (_) {} return toast('مش قادر أبدأ الشير في المكالمة دي'); }
   try { await s.replaceTrack(t); } catch (_) { try { t.stop(); } catch (_) {} return toast('مش قادر أبدأ الشير'); }
-  try { const pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 300000; const r = s.setParameters(pr); if (r && r.catch) r.catch(() => {}); } catch (_) {}
+  try { t.contentHint = 'motion'; } catch (_) {}
+  try { const pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 1200000; pr.encodings[0].maxFramerate = 30; pr.degradationPreference = 'maintain-framerate'; const r = s.setParameters(pr); if (r && r.catch) r.catch(() => {}); } catch (_) {}
+  const at = st.getAudioTracks()[0];
+  if (at) { try { c.shareAudioSend = c.pc.addTrack(at, st); at.contentHint = 'music'; } catch (_) { try { at.stop(); } catch (__) {} } }
   c.screen = t; c.sharing = true; t.onended = () => stopShare1();
   sig({ t: 'share', on: true }); renderCall();
 }
@@ -1287,6 +1294,7 @@ async function stopShare1() {
   const cam = c.local.getVideoTracks()[0] || null; const s = shareSender();
   if (s) { try { await s.replaceTrack(cam); } catch (_) {} }
   if (c.screen) { try { c.screen.stop(); } catch (_) {} }
+  if (c.shareAudioSend) { try { c.pc.removeTrack(c.shareAudioSend); } catch (_) {} c.shareAudioSend = null; }
   c.screen = null; c.sharing = false;
   sig({ t: 'share', on: false }); renderCall();
 }
@@ -1352,6 +1360,7 @@ function makePC() {
   if (!c.video && canShare()) { try { c.shareTx = pc.addTransceiver('video', { direction: 'sendrecv' }); c.shareSender = c.shareTx.sender; } catch (_) {} }
   pc.ontrack = e => {
     (e.streams[0] ? e.streams[0].getTracks() : [e.track]).forEach(t => c.remote.addTrack(t));
+    if (e.track.kind === 'audio' && e.track.label && /screen|display|tab|window|شاشة/i.test(e.track.label)) { c.shareAudio = e.track; renderCall(); }
     if (e.track.kind === 'video' && call === c && c.state === 'connected') renderCall();
   };
   pc.onicecandidate = e => { if (e.candidate) sig({ t: 'ice', c: e.candidate.toJSON() }); };
@@ -1605,7 +1614,7 @@ function gcallUI() {
       el('div', { class: 'ov2' },
         el('button', { class: 'ib', id: 'gmic', onclick: e => { const t = g.local.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; e.target.textContent = t.enabled ? '🎤' : '🔇'; } } }, '🎤'),
         el('button', { class: 'ib', id: 'gcam', onclick: toggleGCam }, g.camOn ? '📷' : '📷̶'),
-        el('button', { class: 'ib', id: 'gshare', onclick: () => g.sharing ? stopShare() : startShare() }, '🖥'),
+        canShare() ? el('button', { class: 'ib', id: 'gshare', onclick: () => g.sharing ? stopShare() : startShare() }, '🖥') : null,
         el('button', { class: 'ib', title: 'ضيف حد للمكالمة', onclick: () => addToCall() }, '➕'),
         el('button', { class: 'ib red', onclick: leaveGroupCall }, '✖')));
     document.body.append(root);
@@ -1697,6 +1706,15 @@ window.addEventListener('online', () => setTimeout(ensureInbox, 800));
 setInterval(() => { if (!document.hidden) ensureInbox(); }, 20000);
 function subscribeAll() {
   subscribeInbox();
+  if (presenceCh) { try { sb.removeChannel(presenceCh); } catch (_) {} presenceCh = null; }
+  presenceCh = sb.channel('online-' + me.id, { config: { presence: { key: me.id } } });
+  presenceCh.on('presence', { event: 'sync' }, () => {
+    onlineIds.clear();
+    const st = presenceCh.presenceState();
+    Object.keys(st).forEach(k => { if (k !== me.id) onlineIds.add(k); });
+    renderSide(); const h = document.getElementById('hsub'), cc = conv(activeId); if (h && cc) h.textContent = headSub(cc);
+  });
+  presenceCh.subscribe(async st => { if (st === 'SUBSCRIBED') { try { await presenceCh.track({ id: me.id, at: Date.now() }); } catch (_) {} } });
   if (msgChannel) sb.removeChannel(msgChannel);
   msgChannel = sb.channel('db-' + me.id)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async ({ new: m }) => {
@@ -1741,9 +1759,13 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) stop
 let seenTimer = null;
 function startHeartbeat() {
   clearInterval(seenTimer);
-  const beat = () => { if (me && (!document.hidden || call || gcall)) sb.rpc('touch_seen'); };
-  beat(); seenTimer = setInterval(() => { beat(); refreshSeen(); setTimeout(() => { if (activeId && !rec) renderMsgs(activeId); }, 1500); loadBlocks().then(changed => { if (changed) { renderSide(); if (activeId) renderMain(); } }); }, 45000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { beat(); refreshSeen(); } });
+  const beat = () => { if (me && (!document.hidden || call || gcall)) { try { sb.rpc('touch_seen'); } catch (_) {} if (presenceCh && presenceCh.state === 'joined') { try { presenceCh.track({ id: me.id, at: Date.now() }); } catch (_) {} } } };
+  beat(); refreshSeen();
+  seenTimer = setInterval(() => { beat(); refreshSeen(); setTimeout(() => { if (activeId && !rec) renderMsgs(activeId); }, 1500); loadBlocks().then(changed => { if (changed) { renderSide(); if (activeId) renderMain(); } }); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { beat(); refreshSeen(); } else { beat(); } });
+  window.addEventListener('focus', () => { beat(); refreshSeen(); });
+  document.addEventListener('pointerdown', () => { const t = Date.now(); if (t - (window.__lastBeat || 0) > 12000) { window.__lastBeat = t; beat(); } }, { passive: true });
+  window.addEventListener('pagehide', () => { try { sb.rpc('touch_seen'); } catch (_) {} });
 }
 
 // ---------- push (Web Push) ----------
