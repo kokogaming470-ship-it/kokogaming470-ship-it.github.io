@@ -357,6 +357,36 @@ input::placeholder{color:var(--mut2)}
   .gifgrid{grid-template-columns:repeat(4,1fr)}
 }
 @media(min-width:700px){.shell .main{display:flex}.shell .side{display:flex}}
+/* receipts */
+.rc{display:inline-flex;align-items:center;gap:5px;vertical-align:middle}
+.rci{display:inline-flex;color:var(--mut)}
+.rc.dlv .rci{color:var(--tx2)}
+.rc.read .rci{color:#5CC8FF}
+.rcl{font-size:10.5px;color:var(--mut)}
+.rc.read .rcl{color:#5CC8FF}
+.av.xs{width:15px;height:15px;font-size:8px;line-height:1}
+/* voice player */
+.vp{display:flex;align-items:center;gap:10px;width:260px;max-width:100%;padding:2px 0}
+.vp-btn{flex:none;width:36px;height:36px;border-radius:50%;border:1px solid rgba(217,178,106,.45);background:transparent;color:var(--gold);display:grid;place-items:center;cursor:pointer;padding:0}
+.vp-btn:hover{background:rgba(217,178,106,.12)}
+.vp-wave{flex:1;display:flex;align-items:center;gap:2px;height:28px;cursor:pointer;min-width:0}
+.vp-wave i{flex:1;min-width:2px;border-radius:2px;background:rgba(237,232,222,.28);transition:background .12s}
+.vp-wave i.on{background:var(--gold)}
+.vp-time{flex:none;font-size:11.5px;color:var(--tx2);font-variant-numeric:tabular-nums;min-width:34px;text-align:end}
+/* recorder */
+.comp{position:relative}
+.comp.recording>*:not(.recbar){display:none!important}
+.recbar{display:flex;align-items:center;gap:8px;width:100%}
+.rmid{flex:1;display:flex;align-items:center;gap:10px;min-width:0;height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:var(--r);background:var(--surface)}
+.rdot{flex:none;width:8px;height:8px;border-radius:50%;background:#E5584F;animation:rpulse 1.2s ease-in-out infinite}
+.recbar.paused .rdot{animation:none;background:var(--mut)}
+.rtime{flex:none;font-variant-numeric:tabular-nums;font-size:14px;color:var(--tx)}
+.rwave{flex:1;display:flex;align-items:center;gap:2px;height:26px;overflow:hidden;min-width:0}
+.rwave i{flex:1;min-width:2px;border-radius:2px;background:var(--gold);opacity:.9}
+.recbar.paused .rwave i{background:var(--mut2)}
+.rstate{flex:none;font-size:11px;color:var(--mut);white-space:nowrap}
+@keyframes rpulse{50%{opacity:.35}}
+@media(max-width:560px){.rstate{display:none}}
 @media(min-width:1100px){.side{width:340px}.msgs{padding:24px 32px 14px}.comp{padding:14px 24px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
 

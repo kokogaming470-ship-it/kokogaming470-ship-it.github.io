@@ -57,6 +57,11 @@ const ICONS = {
   smile: [['circle', { cx: 12, cy: 12, r: 8.6 }], ['path', { d: 'M8.4 14.1c.9 1.2 2.2 1.8 3.6 1.8s2.7-.6 3.6-1.8' }], ['circle', { cx: 9.2, cy: 9.9, r: 0.95, fill: 'currentColor', stroke: 'none' }], ['circle', { cx: 14.8, cy: 9.9, r: 0.95, fill: 'currentColor', stroke: 'none' }]],
   mic: [['rect', { x: 9, y: 3, width: 6, height: 11, rx: 3 }], ['path', { d: 'M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3' }]],
   send: [['path', { d: 'M21 3 3 10.6l7.6 3 3 7.6z' }], ['path', { d: 'M21 3 10.6 13.6' }]],
+  check1: [['path', { d: 'M5 12.5l4.5 4.5L19 7.5' }]],
+  check2: [['path', { d: 'M2.5 12.5l4.5 4.5L16 7.5' }], ['path', { d: 'M12.2 15.7l1.3 1.3L22 7.5' }]],
+  pause: [['rect', { x: 6, y: 5, width: 4, height: 14, rx: 1.2, fill: 'currentColor', stroke: 'none' }], ['rect', { x: 14, y: 5, width: 4, height: 14, rx: 1.2, fill: 'currentColor', stroke: 'none' }]],
+  play: [['path', { d: 'M8 5.2v13.6a.6.6 0 0 0 .9.5l10.6-6.8a.6.6 0 0 0 0-1L8.9 4.7a.6.6 0 0 0-.9.5z', fill: 'currentColor', stroke: 'none' }]],
+  trash: [['path', { d: 'M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3' }]],
   stop: [['rect', { x: 7, y: 7, width: 10, height: 10, rx: 2.5, fill: 'currentColor', stroke: 'none' }]],
   screen: [['rect', { x: 3, y: 4.5, width: 18, height: 12, rx: 2 }], ['path', { d: 'M8 20h8M12 16.5V20' }]],
   people: [['circle', { cx: 9, cy: 8.2, r: 3.2 }], ['path', { d: 'M2.6 19c.6-3.4 3.3-5.3 6.4-5.3s5.8 1.9 6.4 5.3' }], ['path', { d: 'M16.2 5.4a3.2 3.2 0 0 1 0 5.9' }], ['path', { d: 'M17.6 13.9c2.2.6 3.5 2.3 3.9 5.1' }]],
@@ -420,6 +425,7 @@ function renderMain() {
   }
   renderMsgs(c.id);
   drawBanner();
+  if (rec) buildRecUI();
 }
 function headSub(c) {
   if (!c.is_group) {
@@ -542,6 +548,7 @@ function renderMsgs(cid) {
   const kids = [];
   const cached = msgCache.get(cid) || [];
   if (cached.length >= 60) kids.push(el('button', { class: 'more', onclick: async () => { const b = kids[0]; b.textContent = '...'; await loadMessages(cid, cached[0].created_at); } }, 'تحميل رسائل أقدم'));
+  lastOwnId = ([...arr].reverse().find(x => x.sender_id === me.id && x.kind !== 'call' && !x._tmp) || {}).id;
   let lastDay = '';
   arr.forEach(m => {
     const d = new Date(m.created_at).toDateString();
@@ -562,6 +569,45 @@ function viewer(src) {
   const v = el('div', { class: 'viewer', onclick: () => v.remove() }, el('img', { src, alt: '' }), el('button', { class: 'ib', style: 'position:absolute;top:16px;inset-inline-start:16px' }, '✕'));
   document.body.append(v);
 }
+let voiceNow = null;
+function voicePlayer(m, fail) {
+  const a = new Audio(); a.preload = 'metadata';
+  const mt = /-(\d+)s\.(webm|m4a|mp4)$/.exec(m.file_name || '');
+  let total = mt ? +mt[1] : 0;
+  const N = 34, bs = [];
+  const wave = el('div', { class: 'vp-wave' }); for (let i = 0; i < N; i++) { const b = el('i'); bs.push(b); wave.append(b); }
+  const btn = el('button', { class: 'vp-btn', title: 'تشغيل · Play' }, ico('play', 17));
+  const time = el('span', { class: 'vp-time' }, total ? durText(total) : '--:--');
+  const setPeaks = pk => pk.forEach((v, i) => { bs[i].style.height = Math.max(3, Math.round(v * 24)) + 'px'; });
+  setPeaks(new Array(N).fill(0.1));
+  const paint = f => bs.forEach((b, i) => b.classList.toggle('on', (i + 0.5) / N <= f));
+  const len = () => total || (isFinite(a.duration) ? a.duration : 0);
+  const setIcon = playing => { btn.replaceChildren(ico(playing ? 'pause' : 'play', 17)); btn.title = playing ? 'إيقاف · Pause' : 'تشغيل · Play'; };
+  btn.onclick = () => {
+    if (!a.src) return;
+    if (a.paused) { if (voiceNow && voiceNow !== a) voiceNow.pause(); voiceNow = a; a.play().catch(() => toast('مش قادر يشغّل الصوت')); } else a.pause();
+  };
+  a.onplay = () => setIcon(true); a.onpause = () => setIcon(false);
+  a.onended = () => { setIcon(false); paint(0); time.textContent = durText(len()); a.currentTime = 0; };
+  a.ontimeupdate = () => { const L = len(); if (L) { paint(a.currentTime / L); time.textContent = durText(a.paused && a.currentTime === 0 ? L : a.currentTime); } };
+  wave.onclick = e => {
+    const L = len(); if (!L) return; const r = wave.getBoundingClientRect();
+    const rtl = getComputedStyle(wave).direction === 'rtl';
+    const f = Math.min(1, Math.max(0, (rtl ? r.right - e.clientX : e.clientX - r.left) / r.width)); a.currentTime = f * L; paint(f);
+  };
+  signed(m.file_path).then(async u => {
+    a.src = u;
+    try {
+      const ab = await (await fetch(u)).arrayBuffer(); const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const dec = await ac.decodeAudioData(ab); try { ac.close(); } catch (_) {}
+      if (!total) { total = Math.round(dec.duration); time.textContent = durText(total); }
+      const ch = dec.getChannelData(0), step = Math.max(1, Math.floor(ch.length / N)), pk = [];
+      for (let i = 0; i < N; i++) { let mx = 0; for (let k = i * step; k < Math.min(ch.length, (i + 1) * step); k += 8) mx = Math.max(mx, Math.abs(ch[k])); pk.push(mx); }
+      const top = Math.max(...pk, 0.001); setPeaks(pk.map(v => 0.12 + 0.88 * v / top));
+    } catch (_) {}
+  }).catch(fail);
+  return el('div', { class: 'vp' }, btn, wave, time);
+}
 function attachNode(m) {
   const box = el('div', { class: 'att' });
   const fail = () => box.replaceChildren('⚠️ الملف مش متاح');
@@ -574,20 +620,31 @@ function attachNode(m) {
     const snd = el('button', { class: 'sndb', title: 'صوت', onclick: e => { v.muted = !v.muted; e.target.textContent = v.muted ? '🔇' : '🔊'; } }, '🔇');
     signed(m.file_path).then(u => { v.src = u; }).catch(fail); box.append(el('div', { class: 'vidwrap' }, v, snd));
   } else if (m.kind === 'audio') {
-    const a = el('audio', { class: 'aaud', controls: true, preload: 'metadata', style: 'width:250px;max-width:100%' });
-    signed(m.file_path).then(u => { a.src = u; }).catch(fail); box.append(a);
+    box.append(voicePlayer(m, fail));
   } else {
     box.append(el('button', { class: 'afile', onclick: async () => { try { const u = await signed(m.file_path, m.file_name || 'file'); const a = document.createElement('a'); a.href = u; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); } catch (_) { toast('الملف مش متاح'); } } },
       el('span', { class: 'fi' }, '📄'), el('span', { class: 'fn' }, m.file_name || 'ملف', el('small', {}, fmtSize(m.file_size)))));
   }
   return box;
 }
-function tickFor(m, c) {
-  if (!c || !c.members) return '✓';
+let lastOwnId = null;
+function rcState(m, c) {
+  if (!c || !c.members) return 'sent';
   const others = c.members.filter(x => x.user_id !== me.id);
-  if (!others.length) return '✓';
-  const read = others.every(x => x.last_read_at && new Date(x.last_read_at) >= new Date(m.created_at));
-  return read ? '✓✓' : '✓';
+  if (!others.length) return 'sent';
+  if (others.every(x => x.last_read_at && new Date(x.last_read_at) >= new Date(m.created_at))) return 'read';
+  if (others.some(x => isOnline(profiles[x.user_id]))) return 'dlv';
+  return 'sent';
+}
+const RC = { sent: ['سنت', 'Sent', 'check1'], dlv: ['وصلت', 'Delivered', 'check2'], read: ['اتشافت', 'Read', 'check2'] };
+function rcNode(m, c) {
+  const st = rcState(m, c), r = RC[st];
+  const kids = [el('span', { class: 'rci', title: r[0] + ' · ' + r[1] }, ico(r[2], 15))];
+  if (m.id === lastOwnId) {
+    kids.push(el('span', { class: 'rcl' }, r[0] + ' · ' + r[1]));
+    if (st === 'read' && c && !c.is_group) { const o = c.members.find(x => x.user_id !== me.id); const p = o && profiles[o.user_id]; if (p) kids.push(avatar(p, 'xs')); }
+  }
+  return el('span', { class: 'rc ' + st }, kids);
 }
 function replyQuote(m, c) {
   const src = allMsgs(m.conversation_id).find(x => String(x.id) === String(m.reply_to));
@@ -623,7 +680,7 @@ function msgNode(m, c) {
     m.reply_to ? replyQuote(m, c) : null,
     m.file_path ? attachNode(m) : m.body,
     m.file_path && m.body && m.body !== m.file_name ? el('div', {}, m.body) : null,
-    el('time', {}, m._tmp ? (m._up != null ? `⏳ ${m._up}%` : '⏳') : (mine ? tickFor(m, c) + ' ' : '') + fmtTime(m.created_at)));
+    el('time', {}, m._tmp ? (m._up != null ? `⏳ ${m._up}%` : '⏳') : [mine ? rcNode(m, c) : null, ' ', fmtTime(m.created_at)]));
   const wrap = el('div', { class: 'mrow' + (mine ? ' me' : ''), 'data-id': m.id }, bubble, rs.length ? reactRow(rs) : null);
   bindMsgActions(wrap, m, c);
   return wrap;
@@ -909,27 +966,69 @@ function renameGroup(c) {
 }
 
 // ---------- voice notes ----------
+let recPaused = false, recAcc = 0, recSeg = 0, recTimer = null, recCancel = false, recUI = null, recLv = new Array(36).fill(0.05);
+const recElapsed = () => recAcc + (recPaused ? 0 : Date.now() - recSeg);
+function buildRecUI() {
+  const comp = document.querySelector('.comp'); if (!comp || !rec) return;
+  const old = comp.querySelector('.recbar'); if (old) old.remove();
+  comp.classList.add('recording');
+  const wave = el('div', { class: 'rwave' }); const bars = recLv.map(() => el('i')); wave.append(...bars);
+  const time = el('span', { class: 'rtime' }, '00:00');
+  const stt = el('span', { class: 'rstate' }, 'بيسجّل · Recording');
+  const bPause = el('button', { class: 'ib', onclick: togglePauseRec }, ico('pause', 19));
+  const bar = el('div', { class: 'recbar' },
+    el('button', { class: 'ib', title: 'إلغاء · Cancel', onclick: () => { recCancel = true; rec.stop(); } }, ico('trash', 19)),
+    el('div', { class: 'rmid' }, el('span', { class: 'rdot' }), time, wave, stt),
+    bPause,
+    el('button', { class: 'ib sendb', title: 'إرسال · Send', onclick: () => rec.stop() }, ico('send', 19)));
+  comp.append(bar);
+  recUI = { bar, bars, time, stt, bPause };
+  paintRecUI();
+}
+function paintRecUI() {
+  if (!recUI) return;
+  recUI.bar.classList.toggle('paused', recPaused);
+  recUI.stt.textContent = recPaused ? 'متوقف مؤقتاً · Paused' : 'بيسجّل · Recording';
+  recUI.bPause.title = recPaused ? 'كمّل التسجيل · Resume' : 'إيقاف مؤقت · Pause';
+  recUI.bPause.replaceChildren(ico(recPaused ? 'mic' : 'pause', 19));
+}
+function togglePauseRec() {
+  if (!rec) return;
+  if (recPaused) { rec.resume(); recSeg = Date.now(); recPaused = false; }
+  else { rec.pause(); recAcc += Date.now() - recSeg; recPaused = true; }
+  paintRecUI();
+}
 async function toggleRecord(c) {
-  const btn = document.getElementById('micbtn');
-  if (rec) { rec.stop(); return; }
+  if (rec) return;
   if (!navigator.mediaDevices || !window.MediaRecorder) return toast('الجهاز ده مش بيسجل صوت');
   let st;
   try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { return toast('لازم تسمح بالميكروفون'); }
   const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
   rec = mime ? new MediaRecorder(st, { mimeType: mime }) : new MediaRecorder(st);
-  recChunks = []; recStart = Date.now();
-  if (btn) { btn.classList.add('on'); btn.textContent = '⏹'; }
+  recChunks = []; recAcc = 0; recSeg = Date.now(); recPaused = false; recCancel = false; recStart = Date.now();
+  let ac = null, an = null, buf = null;
+  try { ac = new (window.AudioContext || window.webkitAudioContext)(); an = ac.createAnalyser(); an.fftSize = 256; ac.createMediaStreamSource(st).connect(an); buf = new Uint8Array(an.fftSize); } catch (_) { ac = null; }
   rec.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
   rec.onstop = async () => {
-    st.getTracks().forEach(t => t.stop());
+    const dur = recElapsed();
+    clearInterval(recTimer); st.getTracks().forEach(t => t.stop()); if (ac) { try { ac.close(); } catch (_) {} }
     const type = rec.mimeType || 'audio/webm';
     const blob = new Blob(recChunks, { type });
-    rec = null; if (btn) { btn.classList.remove('on'); btn.textContent = '🎤'; }
-    if (Date.now() - recStart < 700) return;
+    const cancelled = recCancel;
+    rec = null; recPaused = false; recUI = null;
+    const comp = document.querySelector('.comp'); if (comp) { comp.classList.remove('recording'); const b = comp.querySelector('.recbar'); if (b) b.remove(); }
+    if (cancelled || dur < 700) return;
     const ext = type.includes('mp4') ? '.m4a' : '.webm';
-    await sendFile(c, new File([blob], 'رسالة صوتية' + ext, { type }), 'audio');
+    await sendFile(c, new File([blob], 'رسالة صوتية-' + Math.max(1, Math.round(dur / 1000)) + 's' + ext, { type }), 'audio');
   };
-  rec.start();
+  rec.start(250);
+  buildRecUI();
+  recTimer = setInterval(() => {
+    if (!recUI) return;
+    recUI.time.textContent = durText(recElapsed() / 1000);
+    if (!recPaused && an) { an.getByteTimeDomainData(buf); let mx = 0; for (const v of buf) mx = Math.max(mx, Math.abs(v - 128)); recLv.push(Math.min(1, mx / 90)); recLv.shift(); }
+    recUI.bars.forEach((b, i) => { b.style.height = Math.max(3, Math.round(recLv[i] * 22)) + 'px'; });
+  }, 90);
 }
 const EMOJIS = '😀 😁 😂 🤣 😊 😍 😘 😎 🤔 😅 😭 😡 👍 👏 🙏 💪 ❤️ 🔥 ✨ 🎉 😴 🤝 👀 💯 🌙 ☕ 🍕 ⚽ 🎮 📚 🥰 😇 🤗 😂 👌 ✌️ 🤙 🫶 💛 🖤 ⭐️ 🌟 💫 🎈 🎁 🍀 🌹 ☀️ 🌈'.split(' ');
 async function sendSticker(c, name) {
@@ -1469,6 +1568,11 @@ function subscribeAll() {
         if (document.hidden) { document.title = '● ' + convName(c); if ('Notification' in window && Notification.permission === 'granted') try { new Notification(convName(c), { body: previewText(m).slice(0, 80), tag: c.id }); } catch (_) {} }
       }
     })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members' }, ({ new: r }) => {
+      const c = conv(r.conversation_id); if (!c || !c.members) return;
+      const row = c.members.find(x => x.user_id === r.user_id); if (row) row.last_read_at = r.last_read_at;
+      if (r.conversation_id === activeId && r.user_id !== me.id) renderMsgs(activeId);
+    })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'members', filter: 'user_id=eq.' + me.id }, async () => { await loadConvs(); renderSide(); renderMain(); })
     .subscribe();
   if (CAP.reactions) {
@@ -1489,7 +1593,7 @@ let seenTimer = null;
 function startHeartbeat() {
   clearInterval(seenTimer);
   const beat = () => { if (me && (!document.hidden || call || gcall)) sb.rpc('touch_seen'); };
-  beat(); seenTimer = setInterval(() => { beat(); refreshSeen(); loadBlocks().then(changed => { if (changed) { renderSide(); if (activeId) renderMain(); } }); }, 45000);
+  beat(); seenTimer = setInterval(() => { beat(); refreshSeen(); setTimeout(() => { if (activeId && !rec) renderMsgs(activeId); }, 1500); loadBlocks().then(changed => { if (changed) { renderSide(); if (activeId) renderMain(); } }); }, 45000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { beat(); refreshSeen(); } });
 }
 
