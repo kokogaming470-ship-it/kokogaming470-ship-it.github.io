@@ -265,8 +265,7 @@ input::placeholder{color:var(--mut2)}
 .call .cbar{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:8px 10px;
   max-width:min(96vw,470px);margin-top:24px}
 .call .ov.cbar{position:absolute;bottom:max(22px,env(safe-area-inset-bottom));z-index:9;margin-top:0;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.62));padding:10px 10px 8px;border-radius:20px}
-.call.min #callui{display:none}
-.call.min{display:none}
+.call.min{opacity:0;pointer-events:none;z-index:-1}
 .callfloat{position:fixed;z-index:200;left:10px;top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:6px;background:rgba(16,17,22,.96);border:1px solid var(--line2);border-radius:16px;padding:6px 8px;box-shadow:0 8px 24px rgba(0,0,0,.45);touch-action:none}
 .callfloat .cfmain{display:flex;align-items:center;gap:8px;background:transparent;border:0;color:var(--tx);font:inherit;font-size:12.5px;padding:4px 6px;cursor:pointer}
 .callfloat .cfdot{width:9px;height:9px;border-radius:50%;background:var(--grn);box-shadow:0 0 0 3px rgba(63,185,80,.18)}
@@ -450,6 +449,6 @@ input::placeholder{color:var(--mut2)}
 <div id="fail" style="display:none"></div>
 <script src="config.js"></script>
 <script src="ice-config.js"></script>
-<script src="app.js?v=1.2.06"></script>
+<script src="app.js?v=1.2.07"></script>
 </body>
 </html>

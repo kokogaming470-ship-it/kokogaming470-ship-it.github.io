@@ -268,7 +268,7 @@ function authView() {
           el('a', { href: DL.apk, download: 'shilla-android.apk' }, ic('<rect x="6" y="9" width="12" height="10" rx="3"/><path d="M8.6 9 7 5.6M15.4 9 17 5.6M9.8 13h.01M14.2 13h.01"/>'), 'أندرويد'),
           el('button', { onclick: () => downloadSheet('pc') }, ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/>'), 'كمبيوتر'),
           el('button', { onclick: () => downloadSheet('ios') }, ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5.4h2"/>'), 'آيفون')),
-        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.06')))));
+        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.07')))));
   };
   render();
   return root;
@@ -1262,6 +1262,7 @@ function renderCall() {
     acts.append(el('button', { class: 'ib red', title: 'إنهاء', onclick: () => endCall(true, 'hangup') }, ico('hang', 22)));
   }
   n.append(acts); document.body.append(n);
+  if (c.minimized) n.classList.add('min');
   if (c.state === 'connected') { c.t0 = c.t0 || Date.now(); clearInterval(c.tick); c.tick = setInterval(() => { const t = document.getElementById('ctimer'); if (t) t.textContent = durText((Date.now() - c.t0) / 1000); }, 1000); }
 }
 // ---------- أدوات شاشة المكالمة ----------
@@ -1321,12 +1322,12 @@ async function camUpgrade() {
 function minimizeCall() {
   const c = call; if (!c) return;
   const ui = document.getElementById('callui'); if (!ui) return;
-  ui.classList.add('min');
+  ui.classList.add('min'); c.minimized = true;
   let w = document.getElementById('callfloat');
   if (!w) {
     const p = c.peer || { display_name: 'مكالمة' };
     w = el('div', { id: 'callfloat', class: 'callfloat' },
-      el('button', { class: 'cfmain', onclick: () => { w.remove(); ui.classList.remove('min'); } },
+      el('button', { class: 'cfmain', onclick: () => { w.remove(); c.minimized = false; ui.classList.remove('min'); } },
         el('span', { class: 'cfdot' }), el('span', {}, (p.display_name || 'مكالمة')), el('small', { id: 'cftimer' }, '00:00')),
       el('button', { class: 'cfend', title: 'إنهاء', onclick: () => { w.remove(); endCall(true, 'hangup'); } }, ico('hang', 18)));
     let sx = 0, sy = 0, ox = 0, oy = 0, drag = false;
