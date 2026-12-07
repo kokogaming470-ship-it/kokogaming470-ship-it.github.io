@@ -31,7 +31,7 @@ const cfg = { SUPABASE_URL: nc.url, SUPABASE_ANON_KEY: nc.key };
 const COLORS = ['#7c5cff','#4f7bff','#22d3ee','#2ee59d','#ffb020','#ff6b6b','#ff4d9d','#a3e635'];
 const DOMAIN = '@lamma.app';
 const RING_SECONDS = 60;
-const ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }] };
+const ICE = Object.assign({ iceCandidatePoolSize: 2 }, window.ICE_CONFIG || { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
 function tune(d) { return { type: d.type, sdp: d.sdp.replace(/a=fmtp:(\d+) ([^\r\n]*useinbandfec=1[^\r\n]*)/g, (m, pt, r) => /maxaveragebitrate/.test(r) ? m : `a=fmtp:${pt} ${r};maxaveragebitrate=64000;stereo=0`) }; }
 // ---------- helpers ----------
 function el(tag, props = {}, ...kids) {
@@ -1092,7 +1092,14 @@ async function startCall(peer, video, c) {
   call = { id, peer, video, local, remote: new MediaStream(), caller: true, pending: [], state: 'calling', cid: c ? c.id : null };
   renderCall(); startRing(false);
   await joinCallChannel();
-  await sendOnce('inbox:' + peer.id, { t: 'invite', callId: id, from: me.id, video });
+  const invite = () => sendOnce('inbox:' + peer.id, { t: 'invite', callId: id, from: me.id, video });
+  invite();
+  let tries = 1;
+  call.inviteTimer = setInterval(() => {
+    if (!call || call.id !== id || call.acked || call.state !== 'calling') { clearInterval(call && call.inviteTimer); return; }
+    tries++; invite();
+    if (tries === 4) setCallState('مش واصل ليه لسه... ممكن الموقع مقفول عنده');
+  }, 2500);
   call.timeout = setTimeout(() => { if (call && call.id === id && call.state !== 'connected') { toast('ما ردش'); endCall(true, 'cancel'); } }, RING_SECONDS * 1000);
 }
 async function joinCallChannel() {
@@ -1107,14 +1114,26 @@ function makePC() {
   c.local.getTracks().forEach(t => pc.addTrack(t, c.local));
   pc.ontrack = e => { (e.streams[0] ? e.streams[0].getTracks() : [e.track]).forEach(t => c.remote.addTrack(t)); };
   pc.onicecandidate = e => { if (e.candidate) sig({ t: 'ice', c: e.candidate.toJSON() }); };
+  const giveUp = () => { if (call !== c) return; toast('مش قادر يوصّل المكالمة. ممكن الشبكة بتمنع الاتصال المباشر، جرب شبكة تانية'); endCall(true, 'hangup'); };
+  const restart = async () => {
+    if (call !== c || !c.caller || c.restarted > 2) return; c.restarted = (c.restarted || 0) + 1;
+    try { const o = await pc.createOffer({ iceRestart: true }); await pc.setLocalDescription(tune(o)); sig({ t: 'offer', d: pc.localDescription.toJSON() }); } catch (_) {}
+  };
+  clearTimeout(c.iceT1); clearTimeout(c.iceT2);
+  c.iceT1 = setTimeout(() => { if (call === c && !c.shown) { setCallState('بيحاول تاني...'); restart(); } }, 12000);
+  c.iceT2 = setTimeout(() => { if (call === c && !c.shown) giveUp(); }, 30000);
   pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'connected') { clearTimeout(c.iceT1); clearTimeout(c.iceT2); clearTimeout(c.dropT); }
     if (pc.connectionState === 'connected' && !c.shown) { c.shown = true; c.state = 'connected'; clearTimeout(c.timeout); stopRing(); renderCall(); }
-    if (['failed', 'closed'].includes(pc.connectionState)) { toast('انقطعت المكالمة'); endCall(false); }
+    if (pc.connectionState === 'disconnected' && c.shown) { clearTimeout(c.dropT); c.dropT = setTimeout(() => { if (call === c && pc.connectionState !== 'connected') restart(); }, 4000); }
+    if (pc.connectionState === 'failed') { if (c.shown && c.restarted !== 3 && c.caller) restart(); else giveUp(); }
+    if (pc.connectionState === 'closed') { toast('انقطعت المكالمة'); endCall(false); }
   };
   return pc;
 }
 async function onSignal(p) {
   const c = call; if (!c || !p || p.from !== c.peer.id) return;   // بس من الطرف اللي بكلمه
+  if (p.t === 'ringing' && c.caller) { if (!c.acked) { c.acked = true; clearInterval(c.inviteTimer); setCallState('بيرن...'); } return; }
   if (p.t === 'accepted' && c.caller) {
     stopRing(); c.state = 'connecting'; setCallState('بيتصل...'); const pc = makePC();
     const o = await pc.createOffer(); await pc.setLocalDescription(tune(o)); sig({ t: 'offer', d: pc.localDescription.toJSON() });
@@ -1141,7 +1160,7 @@ async function acceptCall() {
 function endCall(notify, kind, reason) {
   const c = call; if (!c) return; call = null;
   if (notify && c.ch) { c.ch.send({ type: 'broadcast', event: 'sig', payload: { t: kind || 'hangup', from: me.id } }); if (kind === 'cancel' && c.caller) sendOnce('inbox:' + c.peer.id, { t: 'cancel', callId: c.id, from: me.id }); }
-  stopRing(); clearTimeout(c.timeout); clearInterval(c.tick);
+  stopRing(); clearTimeout(c.timeout); clearInterval(c.tick); clearInterval(c.inviteTimer); clearTimeout(c.iceT1); clearTimeout(c.iceT2); clearTimeout(c.dropT);
   if (c.local) c.local.getTracks().forEach(t => t.stop());
   if (c.pc) c.pc.close();
   if (c.ch) setTimeout(() => sb.removeChannel(c.ch), 800);
@@ -1156,6 +1175,7 @@ async function onInvite(p) {
   if (!p || p.t !== 'invite' || !p.callId || !/^[0-9a-f-]{36}$/.test(p.callId)) return;
   if (p.from === me.id) return;
   if (anyBlock(p.from)) return;                       // حظر: ما بيرنش
+  if (call && call.id === p.callId) { if (call.ch) sig({ t: 'ringing' }); return; }   // نفس النداء اتبعت تاني
   if (call || gcall) { sendOnce('call:' + p.callId, { t: 'busy', from: me.id }); return; }
   await loadProfiles([p.from]); const peer = profiles[p.from]; if (!peer) return;
   const dm = convs.find(x => !x.is_group && x.members.some(m => m.user_id === p.from));
@@ -1164,6 +1184,7 @@ async function onInvite(p) {
   renderCall(); startRing(true);
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification(peer.display_name + ' بيرن عليك', { body: p.video ? 'مكالمة فيديو' : 'مكالمة صوت', tag: 'call' }); } catch (_) {} }
   await joinCallChannel();
+  sig({ t: 'ringing' });
   call.timeout = setTimeout(() => { if (call && call.id === p.callId && call.state !== 'connected') { toast('مكالمة فايتة من ' + peer.display_name); endCall(false); } }, RING_SECONDS * 1000);
 }
 
@@ -1410,12 +1431,28 @@ async function onGroupInvite(p) {
 }
 
 // ---------- realtime ----------
-function subscribeAll() {
-  if (inbox) sb.removeChannel(inbox);
+let inboxRetry = 0;
+function subscribeInbox() {
+  if (!me) return;
+  if (inbox) { try { sb.removeChannel(inbox); } catch (_) {} inbox = null; }
   inbox = sb.channel('inbox:' + me.id).on('broadcast', { event: 'sig' }, ({ payload }) => {
     if (payload && payload.t === 'cancel' && call && !call.caller && call.id === payload.callId) { toast('المكالمة فاتتك'); endCall(false); }
     else onInvite(payload);
-  }).subscribe();
+  });
+  inbox.subscribe(st => {
+    if (st === 'SUBSCRIBED') inboxRetry = 0;
+    else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(st) && me) {
+      const mine = inbox; clearTimeout(subscribeInbox.t);
+      subscribeInbox.t = setTimeout(() => { if (me && inbox === mine) subscribeInbox(); }, Math.min(15000, 1000 * Math.pow(2, inboxRetry++)));
+    }
+  });
+}
+function ensureInbox() { if (me && (!inbox || inbox.state !== 'joined')) subscribeInbox(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) ensureInbox(); });
+window.addEventListener('online', () => setTimeout(ensureInbox, 800));
+setInterval(() => { if (!document.hidden) ensureInbox(); }, 20000);
+function subscribeAll() {
+  subscribeInbox();
   if (msgChannel) sb.removeChannel(msgChannel);
   msgChannel = sb.channel('db-' + me.id)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, async ({ new: m }) => {
