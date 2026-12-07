@@ -268,7 +268,7 @@ function authView() {
           el('a', { href: DL.apk, download: 'shilla-android.apk' }, ic('<rect x="6" y="9" width="12" height="10" rx="3"/><path d="M8.6 9 7 5.6M15.4 9 17 5.6M9.8 13h.01M14.2 13h.01"/>'), 'أندرويد'),
           el('button', { onclick: () => downloadSheet('pc') }, ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/>'), 'كمبيوتر'),
           el('button', { onclick: () => downloadSheet('ios') }, ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5.4h2"/>'), 'آيفون')),
-        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.05')))));
+        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.06')))));
   };
   render();
   return root;
@@ -1228,6 +1228,7 @@ function renderCall() {
     const lv = el('video', { id: 'lv', class: 'local', autoplay: true, playsinline: true });
     rv.srcObject = c.remote; lv.srcObject = c.local; lv.muted = true;
     if (c.inMuted) rv.muted = true;
+    if (c.peerSharing) { rv.classList.add('sharevid'); rv.onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else rv.requestFullscreen && rv.requestFullscreen(); } catch (_) {} }; }
     c.remoteVid = rv; c.remoteEl = null;
     if (c.outId) applySink(rv, c.outId);
     n.append(rv);
@@ -1249,13 +1250,14 @@ function renderCall() {
   else {
     if (live) {
       if (c.sharing) acts.append(cbtn('screen', 'اقفل الشير', stopShare1, true));
-      else if (canShare()) acts.append(hiBtn('screen', 'شير الشاشة', shareSheet1));
+      else acts.append(hiBtn('screen', 'شير الشاشة', () => { if (!canShare()) return toast('الشير مش مدعوم على المتصفح ده — بيشتغل على أندرويد وكمبيوتر، مش على آيفون'); shareSheet1(); }));
       acts.append(cbtn(c.micOn === false ? 'micoff' : 'mic', 'كتم المايك', toggleMic, c.micOn === false));
       acts.append(cbtn(c.inMuted ? 'speakeroff' : 'speaker', 'كتم الصوت', toggleInMute, !!c.inMuted));
       if (c.shareAudio) acts.append(cbtn(c.shareAudio.enabled === false ? 'speakeroff' : 'speaker', 'صوت الشير', toggleShareAudio, c.shareAudio.enabled === false));
       acts.append(cbtn('chev', 'الأجهزة', deviceSheet, false));
-      if (c.video) acts.append(cbtn(c.camOn === false ? 'camoff' : 'video', 'الكاميرا', toggleCam, c.camOn === false));
+      acts.append(cbtn(c.camOn === false ? 'camoff' : 'video', 'الكاميرا', cameraBtn, c.camOn === false));
       if (c.video) acts.append(cbtn('stop', 'اقلب', flipCam, false));
+      acts.append(cbtn('chat', 'الشات', minimizeCall, false));
     }
     acts.append(el('button', { class: 'ib red', title: 'إنهاء', onclick: () => endCall(true, 'hangup') }, ico('hang', 22)));
   }
@@ -1296,6 +1298,53 @@ function toggleInMute() {
   [c.remoteEl, c.remoteVid].forEach(n => { if (n) n.muted = !!c.inMuted; });
   renderCall();
 }
+function cameraBtn() {
+  const c = call; if (!c) return;
+  const t = c.local.getVideoTracks()[0];
+  if (t) return toggleCam();
+  return camUpgrade();
+}
+async function camUpgrade() {
+  const c = call; if (!c || !c.pc) return;
+  let st = null;
+  try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+  catch (_) { return toast('مش قادر أشغّل الكاميرا — اتأكد إنك مسامح بالكاميرا'); }
+  const vt = st.getVideoTracks()[0];
+  const sender = c.shareSender || c.pc.getSenders().find(x => x.track && x.track.kind === 'video') || null;
+  try {
+    if (sender) await sender.replaceTrack(vt); else c.pc.addTrack(vt, c.local);
+  } catch (_) { try { vt.stop(); } catch (__) {} return toast('مش قادر أشغّل الكاميرا في المكالمة دي'); }
+  try { vt.contentHint = 'motion'; } catch (_) {}
+  c.local.addTrack(vt); c.video = true; c.camOn = true; c.camTrack = vt;
+  renderCall();
+}
+function minimizeCall() {
+  const c = call; if (!c) return;
+  const ui = document.getElementById('callui'); if (!ui) return;
+  ui.classList.add('min');
+  let w = document.getElementById('callfloat');
+  if (!w) {
+    const p = c.peer || { display_name: 'مكالمة' };
+    w = el('div', { id: 'callfloat', class: 'callfloat' },
+      el('button', { class: 'cfmain', onclick: () => { w.remove(); ui.classList.remove('min'); } },
+        el('span', { class: 'cfdot' }), el('span', {}, (p.display_name || 'مكالمة')), el('small', { id: 'cftimer' }, '00:00')),
+      el('button', { class: 'cfend', title: 'إنهاء', onclick: () => { w.remove(); endCall(true, 'hangup'); } }, ico('hang', 18)));
+    let sx = 0, sy = 0, ox = 0, oy = 0, drag = false;
+    const move = e => {
+      if (!drag) return; const t = e.touches ? e.touches[0] : e;
+      w.style.left = Math.max(6, Math.min(innerWidth - w.offsetWidth - 6, ox + t.clientX - sx)) + 'px';
+      w.style.top = Math.max(6, Math.min(innerHeight - w.offsetHeight - 6, oy + t.clientY - sy)) + 'px';
+      w.style.right = 'auto'; w.style.bottom = 'auto';
+    };
+    w.addEventListener('touchstart', e => { const t = e.touches[0]; drag = true; sx = t.clientX; sy = t.clientY; const r = w.getBoundingClientRect(); ox = r.left; oy = r.top; }, { passive: true });
+    w.addEventListener('touchmove', move, { passive: true });
+    w.addEventListener('touchend', () => { drag = false; });
+    document.body.append(w);
+  }
+  clearInterval(c.floatTick);
+  c.floatTick = setInterval(() => { const t = document.getElementById('cftimer'); if (t && c.t0) t.textContent = durText((Date.now() - c.t0) / 1000); }, 1000);
+}
+function cameraBtn0() { }
 function toggleCam() {
   const c = call; if (!c) return; const t = c.local.getVideoTracks()[0]; if (!t) return;
   t.enabled = !t.enabled; c.camOn = t.enabled; renderCall();
