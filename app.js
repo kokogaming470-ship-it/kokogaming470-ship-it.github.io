@@ -836,7 +836,6 @@ async function tusUpload(cid, file, onProgress) {
 async function r2Upload(cid, file, onProgress) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) throw new Error('no session');
-  try { console.error('r2 req', cid, file && file.name, file && file.type, file && file.size, typeof file); } catch (_) {}
   const r = await fetch(cfg.SUPABASE_URL + '/functions/v1/upload-url', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + session.access_token, apikey: cfg.SUPABASE_ANON_KEY, 'content-type': 'application/json' },
@@ -874,7 +873,6 @@ async function sendFile(c, file, forceKind) {
     path = await r2Upload(c.id, f, upd);
   } catch (e) {
     const code = String((e && e.code) || '');
-    try { window.__r2err = code + ' | ' + String((e && (e.message || e)) || ''); console.error('r2 upload failed:', window.__r2err); } catch (_) {}
     if (code === 'quota') { drop(); return toast('مساحة الملفات على الموقع خلصت، جرب ملف أصغر أو امسح ملفات قديمة'); }
     if (code === 'too_big') { drop(); return toast('الملف أكبر من ٢٠٠ ميجا، جرب ملف أصغر'); }
     try {
