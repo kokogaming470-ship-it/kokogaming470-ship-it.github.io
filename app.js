@@ -885,8 +885,15 @@ function profileSheet() {
     } }, 'حفظ'),
     el('button', { class: 'btn sec', onclick: () => { m.remove(); downloadSheet('android'); } }, '⬇️ حمّل التطبيق على جهازك'),
     el('button', { class: 'btn sec', onclick: () => { m.remove(); blockedListSheet(); } }, 'المحظورين'),
+    el('button', { class: 'btn sec', id: 'pushToggle', onclick: async () => {
+      const on = await pushState();
+      if (on) { await pushUnsubscribe(); toast('الإشعارات اتوقفت'); }
+      else { const ok = await pushSubscribe(false); toast(ok ? 'الإشعارات اتفعّلت' : 'المتصفح رفض الإشعارات'); }
+      const b = document.getElementById('pushToggle'); if (b) b.textContent = (await pushState()) ? '🔕 إيقاف الإشعارات' : '🔔 تفعيل الإشعارات';
+    } }, '🔔 الإشعارات'),
     installRow(),
     el('button', { class: 'btn sec', onclick: async () => { m.remove(); await sb.auth.signOut(); } }, 'تسجيل خروج')]);
+  pushState().then(on => { const b = document.getElementById('pushToggle'); if (b) b.textContent = on ? '🔕 إيقاف الإشعارات' : '🔔 تفعيل الإشعارات'; });
 }
 function blockedListSheet() {
   const mine = blocks.filter(b => b.blocker_id === me.id);
@@ -1765,6 +1772,17 @@ function pushBanner() {
     el('button', { class: 'btn', style: 'padding:6px 12px;font-size:13px', onclick: async () => { const ok = await pushSubscribe(false); toast(ok ? 'الإشعارات اتفعّلت' : 'المتصفح رفض الإشعارات'); bar.remove(); } }, 'تفعيل'),
     el('button', { class: 'ib', onclick: () => { localStorage.setItem('pushAsk', 'no'); bar.remove(); } }, '✖'));
   document.body.append(bar);
+}
+async function pushState() {
+  try { const reg = await swReady(); const sub = reg && await reg.pushManager.getSubscription(); return !!(sub && 'Notification' in window && Notification.permission === 'granted'); } catch (_) { return false; }
+}
+async function pushUnsubscribe() {
+  try {
+    const reg = await swReady(); const sub = reg && await reg.pushManager.getSubscription();
+    if (sub) { try { await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); } catch (_) {} try { await sub.unsubscribe(); } catch (_) {} }
+    else if (me) { try { await sb.from('push_subs').delete().eq('user_id', me.id); } catch (_) {} }
+    return true;
+  } catch (_) { return false; }
 }
 async function sendPush(to, payload) {
   if (!to) return;
