@@ -873,6 +873,7 @@ async function sendFile(c, file, forceKind) {
     path = await r2Upload(c.id, f, upd);
   } catch (e) {
     const code = String((e && e.code) || '');
+    try { window.__r2err = code + ' | ' + String((e && (e.message || e)) || ''); console.error('r2 upload failed:', window.__r2err); } catch (_) {}
     if (code === 'quota') { drop(); return toast('مساحة الملفات على الموقع خلصت، جرب ملف أصغر أو امسح ملفات قديمة'); }
     if (code === 'too_big') { drop(); return toast('الملف أكبر من ٢٠٠ ميجا، جرب ملف أصغر'); }
     try {
