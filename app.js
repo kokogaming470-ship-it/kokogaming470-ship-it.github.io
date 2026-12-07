@@ -181,7 +181,7 @@ if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || nc.problem) {
 }
 
 const sb = supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
-const MAX_FILE = 50 * 1024 * 1024;     // حد Supabase المجاني للملف الواحد
+const MAX_FILE = 200 * 1024 * 1024;    // حد الملف الواحد على R2
 let me = null;                          // بروفايلي
 let profiles = {};                      // id -> profile
 let convs = [];                         // محادثات
@@ -268,7 +268,7 @@ function authView() {
           el('a', { href: DL.apk, download: 'shilla-android.apk' }, ic('<rect x="6" y="9" width="12" height="10" rx="3"/><path d="M8.6 9 7 5.6M15.4 9 17 5.6M9.8 13h.01M14.2 13h.01"/>'), 'أندرويد'),
           el('button', { onclick: () => downloadSheet('pc') }, ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/>'), 'كمبيوتر'),
           el('button', { onclick: () => downloadSheet('ios') }, ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5.4h2"/>'), 'آيفون')),
-        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.01')))));
+        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.02')))));
   };
   render();
   return root;
@@ -572,6 +572,7 @@ function renderMsgs(cid) {
 }
 const urlCache = new Map();
 async function signed(path, dl) {
+  if (/^https?:\/\//i.test(path)) return path;
   const key = path + (dl ? '|d' : ''); const c = urlCache.get(key); if (c && c.exp > Date.now()) return c.url;
   const { data, error } = await sb.storage.from('attachments').createSignedUrl(path, 3600, dl ? { download: dl } : undefined);
   if (error) throw error; urlCache.set(key, { url: data.signedUrl, exp: Date.now() + 3300000 }); return data.signedUrl;
@@ -817,10 +818,31 @@ async function tusUpload(cid, file, onProgress) {
   }
   return objectName;
 }
+async function r2Upload(cid, file, onProgress) {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) throw new Error('no session');
+  const r = await fetch(cfg.SUPABASE_URL + '/functions/v1/upload-url', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + session.access_token, apikey: cfg.SUPABASE_ANON_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ cid, name: file.name || 'file', type: file.type || 'application/octet-stream', size: file.size })
+  });
+  const jd = await r.json().catch(() => ({}));
+  if (!r.ok || !jd.upload_url) { const err = new Error('r2 ' + (jd.code || r.status)); err.code = jd.code || ('http' + r.status); throw err; }
+  await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', jd.upload_url, true);
+    xhr.setRequestHeader('content-type', file.type || 'application/octet-stream');
+    xhr.upload.onprogress = e => onProgress && onProgress(Math.min(file.size, e.loaded));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('put ' + xhr.status)));
+    xhr.onerror = () => reject(new Error('put net'));
+    xhr.send(file);
+  });
+  if (jd.public_url) return jd.public_url;
+  throw new Error('no public url');
+}
 async function sendFile(c, file, forceKind) {
   if (!file) return;
-  if (file.size > MAX_FILE) return toast('الملف كبير شوية، جرب ملف أصغر');
-  try { const { data: left } = await sb.rpc('storage_left'); const n = Number(left); if (isFinite(n) && n > 0 && file.size > n) return toast('مساحة الملفات قربت تخلص، جرب ملف أصغر أو امسح ملفات قديمة'); } catch (_) {}
+  if (file.size > MAX_FILE) return toast('الملف أكبر من ٢٠٠ ميجا، جرب ملف أصغر');
   const o = c.is_group ? null : other(c);
   if (o && anyBlock(o.id)) return toast('مش قادر تبعت — في حظر');
   let f = file;
@@ -830,20 +852,28 @@ async function sendFile(c, file, forceKind) {
   const tmp = { id: 'tmp-' + uid(), _tmp: true, sender_id: me.id, body: (file.name || 'ملف').slice(0, 200), created_at: new Date().toISOString(), kind, file_name: (file.name || 'ملف').slice(0, 200), file_size: f.size, _up: 0 };
   const p = pendMsgs.get(c.id) || []; p.push(tmp); pendMsgs.set(c.id, p); renderMsgs(c.id);
   const upd = n => { tmp._up = Math.round(n / f.size * 100); const node = document.querySelector(`[data-id="${tmp.id}"] time`); if (node) node.textContent = `⏳ ${tmp._up}%`; };
+  const drop = () => { const p2 = (pendMsgs.get(c.id) || []).filter(x => x.id !== tmp.id); pendMsgs.set(c.id, p2); renderMsgs(c.id); };
   let path = null;
   try {
-    if (f.size > 6 * 1048576) { try { path = await tusUpload(c.id, f, upd); } catch (_) { path = null; } }
-    if (!path) {
-      const ext = ((f.name || '').match(/\.[A-Za-z0-9]{1,8}$/) || [''])[0];
-      path = `${c.id}/${uid()}${ext}`;
-      const { error } = await sb.storage.from('attachments').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
-      if (error) throw error;
-    }
+    path = await r2Upload(c.id, f, upd);
   } catch (e) {
-    const p2 = (pendMsgs.get(c.id) || []).filter(x => x.id !== tmp.id); pendMsgs.set(c.id, p2); renderMsgs(c.id);
-    const msg = String((e && (e.message || e.error || e.statusCode)) || '');
-    if (/storage_full|exceeded|too large|payload/i.test(msg)) return toast('مساحة الملفات قربت تخلص، جرب ملف أصغر');
-    return toast('الملف ما اترفعش، جرب تاني');
+    const code = String((e && e.code) || '');
+    if (code === 'quota') { drop(); return toast('مساحة الملفات على الموقع خلصت، جرب ملف أصغر أو امسح ملفات قديمة'); }
+    if (code === 'too_big') { drop(); return toast('الملف أكبر من ٢٠٠ ميجا، جرب ملف أصغر'); }
+    try {
+      if (f.size > 6 * 1048576) { try { path = await tusUpload(c.id, f, upd); } catch (_) { path = null; } }
+      if (!path) {
+        const ext = ((f.name || '').match(/\.[A-Za-z0-9]{1,8}$/) || [''])[0];
+        path = `${c.id}/${uid()}${ext}`;
+        const { error } = await sb.storage.from('attachments').upload(path, f, { contentType: f.type || 'application/octet-stream', upsert: false });
+        if (error) throw error;
+      }
+    } catch (e2) {
+      drop();
+      const msg = String((e2 && (e2.message || e2.error || e2.statusCode)) || '');
+      if (/storage_full|exceeded|too large|payload/i.test(msg)) return toast('مساحة الملفات قربت تخلص، جرب ملف أصغر');
+      return toast('الملف ما اترفعش، جرب تاني');
+    }
   }
   const { data, error: e2 } = await sb.from('messages').insert({ conversation_id: c.id, body: (file.name || 'ملف').slice(0, 200), kind, file_path: path, file_name: (file.name || 'ملف').slice(0, 200), file_size: f.size, mime: (f.type || '').slice(0, 100) }).select('*').single();
   const p2 = (pendMsgs.get(c.id) || []).filter(x => x.id !== tmp.id); pendMsgs.set(c.id, p2);
