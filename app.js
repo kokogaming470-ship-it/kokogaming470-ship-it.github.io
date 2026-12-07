@@ -233,20 +233,14 @@ function authView() {
       btn.disabled = false;
       if (r.error) {
         const m = r.error.message || '';
-        const raw = m.slice(0, 120);
         err.textContent = /already|registered|exists/i.test(m) ? 'الاسم ده مستخدم، جرب اسم تاني'
           : /invalid login|invalid credentials/i.test(m) ? 'الاسم أو كلمة المرور غلط'
-          : /rate|too many|seconds/i.test(m) ? 'محاولات كتير، استنى شوية وجرب'
-          : /email.*(invalid|not valid)|invalid.*email|confirm/i.test(m) ? 'مشكلة في إعداد Supabase: قفل Confirm email (Authentication > Sign In / Providers > Email) وجرب تاني. [' + raw + ']'
-          : /database error|saving new user/i.test(m) ? 'قاعدة البيانات مش جاهزة: شغّل ملف supabase-update-v5.sql كله في SQL Editor وجرب تاني. [' + raw + ']'
-          : /api key|apikey|jwt|invalid key/i.test(m) ? 'مفتاح Supabase في config.js غلط. انسخ publishable / anon key من Project Settings > API. [' + raw + ']'
-          : /signups? (are )?(not allowed|disabled)|disabled/i.test(m) ? 'التسجيل مقفول في Supabase (Allow new users to sign up لازم يكون شغال). [' + raw + ']'
-          : /password/i.test(m) ? 'كلمة المرور مرفوضة: ' + raw
-          : /fetch|network|failed to/i.test(m) ? 'مفيش اتصال بـ Supabase. اتأكد من SUPABASE_URL في config.js والنت. [' + raw + ']'
-          : 'حصل خطأ: ' + raw;
+          : /rate|too many|seconds/i.test(m) ? 'محاولات كتير، استنى شوية وجرب تاني'
+          : /password/i.test(m) ? 'كلمة المرور قصيرة أو ضعيفة، جرب واحدة أقوى'
+          : 'مش قادر أكمل دلوقتي، جرب تاني بعد شوية';
         return;
       }
-      if (mode === 'signup' && !r.data.session) err.textContent = 'التسجيل تم بس لازم توقف Confirm email في إعدادات Supabase';
+      if (mode === 'signup' && !r.data.session) err.textContent = 'الحساب اتعمل. جرب تدخل دلوقتي';
     };
     const btn = el('button', { class: 'btn', onclick: submit }, mode === 'login' ? 'دخول' : 'إنشاء حساب');
     const ic = d => { const w = document.createElement('span'); w.className = 'ic'; w.innerHTML = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>'; return w; };
@@ -322,10 +316,10 @@ const other = c => profiles[(c.members.find(m => m.user_id !== me.id) || {}).use
 const convName = c => c.is_group ? (c.name || 'جروب') : ((other(c) || {}).display_name || 'مستخدم');
 const isMuted = c => { const m = c.members.find(x => x.user_id === me.id) || {}; return !!m.muted || !!(m.muted_until && new Date(m.muted_until) > new Date()); };
 async function setMute(ids, ms) {   // ms: null = unmute, 0 = until I turn it on, number = duration
-  if (!CAP.memberRead && ms !== null) { toast('الكتم بمدة محتاج ملف supabase-update-v5.sql في Supabase'); return false; }
+  if (!CAP.memberRead && ms !== null) { toast('الكتم ده مش متاح دلوقتي، جرب تاني'); return false; }
   const patch = !CAP.memberRead ? { muted: ms === 0 } : ms === null ? { muted: false, muted_until: null } : ms === 0 ? { muted: true, muted_until: null } : { muted: false, muted_until: new Date(Date.now() + ms).toISOString() };
   const { data, error } = await sb.from('members').update(patch).eq('user_id', me.id).in('conversation_id', ids).select('conversation_id');
-  if (error || !data || !data.length) { toast('الكتم ما اشتغلش، شغّل supabase-update-v5.sql في Supabase'); return false; }
+  if (error || !data || !data.length) { toast('الكتم ما اشتغلش، جرب تاني'); return false; }
   await loadConvs(); renderSide(); renderMain(); toast(ms === null ? 'اتفتح الصوت' : 'اتكتم'); return true;
 }
 function muteSheet(ids, muted) {
@@ -490,13 +484,13 @@ function membersSheet(c) {
   const avPick = el('input', { type: 'file', accept: 'image/*', class: 'hidden', onchange: async e => {
     const f = e.target.files[0]; if (!f) return;
     try { const d = await resizeImage(f, 320); const { error } = await sb.from('conversations').update({ avatar: d }).eq('id', c.id);
-      if (error) { CAP.convExtra = false; return toast('صورة الجروب محتاجة ملف supabase-update-v5.sql في Supabase'); } await loadConvs(); renderSide(); renderMain(); toast('اتحفظت صورة الجروب'); } catch (_) { toast('الصورة مش شغالة'); }
+      if (error) { CAP.convExtra = false; return toast('صورة الجروب ما اتحفظتش، جرب تاني'); } await loadConvs(); renderSide(); renderMain(); toast('اتحفظت صورة الجروب'); } catch (_) { toast('الصورة مش شغالة'); }
   } });
   const about = el('input', { type: 'text', value: c.about || '', maxlength: '120', placeholder: 'وصف قصير للجروب' });
   const m = sheet([
     el('div', { style: 'display:flex;gap:12px;align-items:center;margin-bottom:10px' }, groupAvatar(c.avatar), el('div', { style: 'flex:1' }, el('h3', { style: 'margin:0' }, convName(c)), el('small', { style: 'color:var(--mut)' }, c.members.length + ' أعضاء'))),
     canEdit ? el('button', { class: 'btn sec', style: 'margin-top:0', onclick: () => avPick.click() }, '🖼 غيّر صورة الجروب') : null, avPick,
-    canEdit ? [el('label', {}, 'وصف الجروب'), about, el('button', { class: 'btn sec', onclick: async () => { const { error } = await sb.from('conversations').update({ about: about.value.trim() }).eq('id', c.id); if (error) { CAP.convExtra = false; return toast('وصف الجروب محتاج ملف supabase-update-v5.sql في Supabase'); } await loadConvs(); m.remove(); toast('اتحفظ'); } }, 'حفظ الوصف')] : (c.about ? el('p', { style: 'color:var(--mut);font-size:13px;margin:0 0 8px' }, c.about) : null),
+    canEdit ? [el('label', {}, 'وصف الجروب'), about, el('button', { class: 'btn sec', onclick: async () => { const { error } = await sb.from('conversations').update({ about: about.value.trim() }).eq('id', c.id); if (error) { CAP.convExtra = false; return toast('وصف الجروب ما اتحفظش، جرب تاني'); } await loadConvs(); m.remove(); toast('اتحفظ'); } }, 'حفظ الوصف')] : (c.about ? el('p', { style: 'color:var(--mut);font-size:13px;margin:0 0 8px' }, c.about) : null),
     ...list,
     el('button', { class: 'btn sec', onclick: () => { m.remove(); addMembersSheet(c); } }, '➕ ضيف أعضاء'),
     canEdit ? el('button', { class: 'btn sec', onclick: () => { m.remove(); renameGroup(c); } }, ico('edit', 16), ' غيّر اسم الجروب') : null,
@@ -720,7 +714,7 @@ async function reactTo(m, emoji) {
   const { error } = (mine && mine.emoji === emoji)
     ? await sb.from('reactions').delete().eq('message_id', m.id).eq('user_id', me.id)
     : await sb.from('reactions').upsert({ message_id: m.id, user_id: me.id, emoji });
-  if (error) { CAP.reactions = false; toast('التفاعلات محتاجة ملف supabase-update-v5.sql في Supabase'); return; }
+  if (error) { CAP.reactions = false; toast('التفاعل ما اشتغلش، جرب تاني'); return; }
   await loadReactions(m.conversation_id);
   renderMsgs(activeId);
 }
@@ -774,7 +768,7 @@ async function sendText() {
   if (replyTo) payload.reply_to = replyTo.id;
   replyTo = null;
   let sent = await sb.from('messages').insert(payload).select('*').single();
-  if (sent.error && payload.reply_to) { delete payload.reply_to; sent = await sb.from('messages').insert(payload).select('*').single(); if (!sent.error) toast('الرد على رسالة محتاج ملف supabase-update-v5.sql في Supabase'); }
+  if (sent.error && payload.reply_to) { delete payload.reply_to; sent = await sb.from('messages').insert(payload).select('*').single(); if (!sent.error) toast('الرد ما اشتغلش، جرب تاني'); }
   const { data, error } = sent;
   const p2 = (pendMsgs.get(c.id) || []).filter(x => x.id !== tmp.id); pendMsgs.set(c.id, p2);
   if (error) { toast('الرسالة ما اتبعتتش'); inp.value = t; renderMsgs(c.id); return; }
@@ -825,7 +819,8 @@ async function tusUpload(cid, file, onProgress) {
 }
 async function sendFile(c, file, forceKind) {
   if (!file) return;
-  if (file.size > MAX_FILE) return toast('أقصى حجم للملف 50 ميجا (حد Supabase المجاني)');
+  if (file.size > MAX_FILE) return toast('الملف كبير شوية، جرب ملف أصغر');
+  try { const { data: left } = await sb.rpc('storage_left'); const n = Number(left); if (isFinite(n) && n > 0 && file.size > n) return toast('مساحة الملفات قربت تخلص، جرب ملف أصغر أو امسح ملفات قديمة'); } catch (_) {}
   const o = c.is_group ? null : other(c);
   if (o && anyBlock(o.id)) return toast('مش قادر تبعت — في حظر');
   let f = file;
@@ -846,7 +841,9 @@ async function sendFile(c, file, forceKind) {
     }
   } catch (e) {
     const p2 = (pendMsgs.get(c.id) || []).filter(x => x.id !== tmp.id); pendMsgs.set(c.id, p2); renderMsgs(c.id);
-    return toast('الرفع فشل. اتأكد إنك شغّلت supabase-update-v5.sql');
+    const msg = String((e && (e.message || e.error || e.statusCode)) || '');
+    if (/storage_full|exceeded|too large|payload/i.test(msg)) return toast('مساحة الملفات قربت تخلص، جرب ملف أصغر');
+    return toast('الملف ما اترفعش، جرب تاني');
   }
   const { data, error: e2 } = await sb.from('messages').insert({ conversation_id: c.id, body: (file.name || 'ملف').slice(0, 200), kind, file_path: path, file_name: (file.name || 'ملف').slice(0, 200), file_size: f.size, mime: (f.type || '').slice(0, 100) }).select('*').single();
   const p2 = (pendMsgs.get(c.id) || []).filter(x => x.id !== tmp.id); pendMsgs.set(c.id, p2);
@@ -909,7 +906,7 @@ function blockedListSheet() {
 async function blockUser(p) {
   if (!await confirmBox(`تحظر ${p.display_name}؟ مش هيقدر يبعتلك ولا يكلمك، وصورته هتتشال من عنده.`, 'حظر')) return;
   const { error } = await sb.from('blocks').insert({ blocker_id: me.id, blocked_id: p.id });
-  if (error) return toast('الحظر ما اشتغلش، شغّل supabase-update-v5.sql');
+  if (error) return toast('الحظر ما اشتغلش، جرب تاني');
   await loadBlocks(); renderSide(); renderMain(); toast('اتحظر');
 }
 async function unblock(id) {
@@ -975,7 +972,7 @@ function addMembersSheet(c) {
     el('button', { class: 'btn', onclick: async () => {
       if (!picked.size) return toast('اختار حد الأول');
       const { data: n, error } = await sb.rpc('add_members', { cid: c.id, ids: [...picked.keys()] });
-      if (error) return toast('حصل خطأ، شغّل supabase-update-v5.sql');
+      if (error) return toast('حصل خطأ، جرب تاني');
       m.remove(); await loadConvs(); renderSide(); renderMain(); toast('اتضافوا' + (n ? ` (${n})` : ''));
     } }, 'ضيف')]);
 }
@@ -1058,7 +1055,7 @@ async function toggleRecord(c) {
 const EMOJIS = '😀 😁 😂 🤣 😊 😍 😘 😎 🤔 😅 😭 😡 👍 👏 🙏 💪 ❤️ 🔥 ✨ 🎉 😴 🤝 👀 💯 🌙 ☕ 🍕 ⚽ 🎮 📚 🥰 😇 🤗 😂 👌 ✌️ 🤙 🫶 💛 🖤 ⭐️ 🌟 💫 🎈 🎁 🍀 🌹 ☀️ 🌈'.split(' ');
 async function sendSticker(c, name) {
   const { data, error } = await sb.from('messages').insert({ conversation_id: c.id, body: 'gif:' + name, kind: 'sticker' }).select('*').single();
-  if (error) return toast('الملصقات محتاجة تشغّل supabase-update-v5.sql');
+  if (error) return toast('الملصقات مش متاحة دلوقتي');
   if (data) { cacheMerge(c.id, [data]); const cc = conv(c.id); if (cc) cc.last = data; renderMsgs(c.id); renderSide(); }
 }
 function mediaSheet(c) {
@@ -1205,7 +1202,7 @@ function renderCall() {
   else {
     if (live) {
       if (c.sharing) acts.append(cbtn('screen', 'اقفل الشير', stopShare1, true));
-      else if (canShare()) acts.append(hiBtn('screen', 'شير الشاشة', startShare1));
+      else if (canShare()) acts.append(hiBtn('screen', 'شير الشاشة', shareSheet1));
       acts.append(cbtn(c.micOn === false ? 'micoff' : 'mic', 'كتم المايك', toggleMic, c.micOn === false));
       acts.append(cbtn(c.inMuted ? 'speakeroff' : 'speaker', 'كتم الصوت', toggleInMute, !!c.inMuted));
       if (c.shareAudio) acts.append(cbtn(c.shareAudio.enabled === false ? 'speakeroff' : 'speaker', 'صوت الشير', toggleShareAudio, c.shareAudio.enabled === false));
@@ -1220,6 +1217,23 @@ function renderCall() {
 }
 // ---------- أدوات شاشة المكالمة ----------
 const canShare = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+const SHARE_PRESETS = [
+  { id: '480p30', label: '480p · 30', w: 854, h: 480, fps: 30, bps: 700000 },
+  { id: '480p60', label: '480p · 60', w: 854, h: 480, fps: 60, bps: 1000000 },
+  { id: '720p30', label: '720p · 30', w: 1280, h: 720, fps: 30, bps: 1400000 },
+  { id: '720p60', label: '720p · 60', w: 1280, h: 720, fps: 60, bps: 2000000 },
+  { id: '1080p60', label: '1080p · 60', w: 1920, h: 1080, fps: 60, bps: 3000000 },
+  { id: '1080p120', label: '1080p · 120', w: 1920, h: 1080, fps: 120, bps: 5000000 }
+];
+function shareSheet1() {
+  const m = sheet([el('h3', {}, 'جودة الشير'),
+    el('p', { class: 'hint' }, 'اختار الجودة اللي تناسبك. لو النت أو الجهاز مش قادر، هننزل لمستوى أقل لوحدنا.'),
+    ...SHARE_PRESETS.map(p => el('button', { class: 'btn sec', onclick: () => { m.remove(); startShare1(p); } }, p.label))]);
+}
+function shareFallback(p) {
+  const order = SHARE_PRESETS.filter(x => x.id !== p.id && x.w <= p.w && x.fps <= p.fps);
+  return order.length ? order[order.length - 1] : null;
+}
 const canSink = () => !!(window.HTMLMediaElement && HTMLMediaElement.prototype.setSinkId);
 function hiBtn(name, label, onclick) { return cbtn(name, label, onclick, false, true); }
 function cbtn(name, label, onclick, on, hi) {
@@ -1275,15 +1289,22 @@ function shareSender() {
   const c = call; if (!c || !c.pc) return null;
   return c.pc.getSenders().find(x => x.track && x.track.kind === 'video') || c.shareSender || null;
 }
-async function startShare1() {
+async function startShare1(preset) {
   const c = call; if (!c || c.sharing) return;
-  if (!canShare()) return toast('الجهاز ده (زي الآيفون) مش بيدعم مشاركة الشاشة');
-  let st; try { st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 24, max: 30 }, width: { max: 1600 }, height: { max: 900 } }, audio: true }); } catch (_) { return; }
+  if (!canShare()) return toast('الشير مش مدعوم على الجهاز ده');
+  let p = preset || SHARE_PRESETS[2];
+  let st = null;
+  while (p && !st) {
+    try { st = await navigator.mediaDevices.getDisplayMedia({ video: { width: { ideal: p.w, max: p.w }, height: { ideal: p.h, max: p.h }, frameRate: { ideal: p.fps, max: p.fps } }, audio: true }); }
+    catch (e) { if (e && (e.name === 'NotAllowedError' || e.name === 'AbortError')) return; p = shareFallback(p); }
+  }
+  if (!st) return toast('مش قادر أبدأ الشير، جرب تاني');
   const t = st.getVideoTracks()[0]; const s = shareSender();
   if (!s) { try { t.stop(); } catch (_) {} return toast('مش قادر أبدأ الشير في المكالمة دي'); }
   try { await s.replaceTrack(t); } catch (_) { try { t.stop(); } catch (_) {} return toast('مش قادر أبدأ الشير'); }
   try { t.contentHint = 'motion'; } catch (_) {}
-  try { const pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 1200000; pr.encodings[0].maxFramerate = 30; pr.degradationPreference = 'maintain-framerate'; const r = s.setParameters(pr); if (r && r.catch) r.catch(() => {}); } catch (_) {}
+  try { const pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = p.bps; pr.encodings[0].maxFramerate = p.fps; pr.degradationPreference = 'maintain-framerate'; const r = s.setParameters(pr); if (r && r.catch) r.catch(() => {}); } catch (_) {}
+  c.shareLabel = p.label;
   const at = st.getAudioTracks()[0];
   if (at) { try { c.shareAudioSend = c.pc.addTrack(at, st); at.contentHint = 'music'; } catch (_) { try { at.stop(); } catch (__) {} } }
   c.screen = t; c.sharing = true; t.onended = () => stopShare1();
@@ -1833,11 +1854,11 @@ function installRow() {
 async function start(session) {
   if (!session) { me = null; $app.replaceChildren(authView()); return; }
   const { data } = await sb.from('profiles').select('id,username,display_name,color,avatar,last_seen').eq('id', session.user.id).single();
-  if (!data) { toast('الحساب اتعمل بس البروفايل ناقص: شغّل supabase-update-v5.sql'); await sb.auth.signOut(); return; }
+  if (!data) { toast('الحساب اتعمل بس فيه حاجة ناقصة، جرب تدخل تاني'); await sb.auth.signOut(); return; }
   me = data; profiles[me.id] = me; activeId = null;
   await Promise.all([loadBlocks(), loadConvs()]);
   shell(); subscribeAll(); syncGroupChannels(); startHeartbeat(); refreshSeen();
-  if (noV5) setTimeout(() => toast('في حاجات جديدة محتاجة ملف supabase-update-v5.sql في Supabase'), 1200);
+  if (noV5) setTimeout(() => toast('في حاجات جديدة لسه بتتحمّل، استنى لحظة'), 1200);
   pushBanner();
   if ('Notification' in window && Notification.permission === 'granted') pushSubscribe(true);
 }
