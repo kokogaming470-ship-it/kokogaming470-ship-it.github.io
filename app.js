@@ -32,7 +32,17 @@ const COLORS = ['#7c5cff','#4f7bff','#22d3ee','#2ee59d','#ffb020','#ff6b6b','#ff
 const DOMAIN = '@lamma.app';
 const RING_SECONDS = 60;
 const ICE = Object.assign({ iceCandidatePoolSize: 2 }, window.ICE_CONFIG || { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] });
-function tune(d) { return { type: d.type, sdp: d.sdp.replace(/a=fmtp:(\d+) ([^\r\n]*useinbandfec=1[^\r\n]*)/g, (m, pt, r) => /maxaveragebitrate/.test(r) ? m : `a=fmtp:${pt} ${r};maxaveragebitrate=64000;stereo=0`) }; }
+const AUDIO_BPS = 24000;   // سقف الصوت في المكالمة (مونو Opus) — بيوفر في باقة الريلاي
+function tune(d) { return { type: d.type, sdp: d.sdp.replace(/a=fmtp:(\d+) ([^\r\n]*useinbandfec=1[^\r\n]*)/g, (m, pt, r) => /maxaveragebitrate/.test(r) ? m : `a=fmtp:${pt} ${r};maxaveragebitrate=${AUDIO_BPS};stereo=0;usedtx=1`) }; }
+function tuneSender(s) {
+  if (!s || !s.track || s.track.kind !== 'audio') return;
+  try {
+    const p = s.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+    p.encodings[0].maxBitrate = AUDIO_BPS;
+    try { p.encodings[0].dtx = 'enabled'; } catch (_) {}
+    const r = s.setParameters(p); if (r && r.catch) r.catch(() => {});
+  } catch (_) {}
+}
 // ---------- helpers ----------
 function el(tag, props = {}, ...kids) {
   const n = document.createElement(tag);
@@ -68,7 +78,12 @@ const ICONS = {
   edit: [['path', { d: 'M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z' }], ['path', { d: 'M14.5 7.5l3 3' }]],
   checks: [['rect', { x: 4, y: 4, width: 16, height: 16, rx: 3 }], ['path', { d: 'M8.5 12.2l2.4 2.4 4.6-5' }]],
   lock: [['rect', { x: 4.6, y: 10.6, width: 14.8, height: 9.8, rx: 2.6 }], ['path', { d: 'M8 10.6V7.6a4 4 0 0 1 8 0v3' }]],
-  hang: [['path', { d: 'M4 9.5c4.5-3 11.5-3 16 0v3.2l-3.6 1.1-1.1-2.6c-2.1-.6-4.5-.6-6.6 0L7.6 13.8 4 12.7z' }]]
+  hang: [['path', { d: 'M4 9.5c4.5-3 11.5-3 16 0v3.2l-3.6 1.1-1.1-2.6c-2.1-.6-4.5-.6-6.6 0L7.6 13.8 4 12.7z' }]],
+  micoff: [['path', { d: 'M9 9.5V6a3 3 0 0 1 6 0v4' }], ['path', { d: 'M5.5 11.5a6.5 6.5 0 0 0 10.3 5.4M12 18v3' }], ['path', { d: 'M3.5 3.5l17 17' }]],
+  speaker: [['path', { d: 'M11 5 6.5 9H3v6h3.5L11 19z' }], ['path', { d: 'M15.2 9.6a3.4 3.4 0 0 1 0 4.8' }], ['path', { d: 'M17.8 6.8a7.2 7.2 0 0 1 0 10.4' }]],
+  speakeroff: [['path', { d: 'M11 5 6.5 9H3v6h3.5L11 19z' }], ['path', { d: 'M16 9.8l4.6 4.6M20.6 9.8 16 14.4' }]],
+  camoff: [['path', { d: 'M15 10.5 21 7v10l-6-3.5' }], ['rect', { x: 3, y: 5, width: 12, height: 14, rx: 2.5 }], ['path', { d: 'M3.5 3.5l17 17' }]],
+  chev: [['path', { d: 'M6 9.5l6 6 6-6' }]]
 };
 function ico(name, size) {
   const NS = 'http://www.w3.org/2000/svg';
@@ -1002,9 +1017,10 @@ async function toggleRecord(c) {
   if (rec) return;
   if (!navigator.mediaDevices || !window.MediaRecorder) return toast('الجهاز ده مش بيسجل صوت');
   let st;
-  try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (_) { return toast('لازم تسمح بالميكروفون'); }
+  try { st = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, sampleRate: { ideal: 48000 }, echoCancellation: false, noiseSuppression: true, autoGainControl: true } }); } catch (_) { return toast('لازم تسمح بالميكروفون'); }
   const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
-  rec = mime ? new MediaRecorder(st, { mimeType: mime }) : new MediaRecorder(st);
+  const rOpt = { audioBitsPerSecond: 64000 };
+  rec = mime ? new MediaRecorder(st, { mimeType: mime, ...rOpt }) : new MediaRecorder(st, rOpt);
   recChunks = []; recAcc = 0; recSeg = Date.now(); recPaused = false; recCancel = false; recStart = Date.now();
   let ac = null, an = null, buf = null;
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); an = ac.createAnalyser(); an.fftSize = 256; ac.createMediaStreamSource(st).connect(an); buf = new Uint8Array(an.fftSize); } catch (_) { ac = null; }
@@ -1099,21 +1115,41 @@ function copyLink() {
 window.__dl = downloadSheet;
 
 // ---------- sounds ----------
-let ringTimer = null;
+let ringTimer = null, ringTimer2 = null;
 function tone(freq, dur, when = 0, vol = 0.15) {
   if (!audioCtx) return; const o = audioCtx.createOscillator(), g = audioCtx.createGain();
   o.type = 'sine'; o.frequency.value = freq; o.connect(g); g.connect(audioCtx.destination);
   const t = audioCtx.currentTime + when; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.start(t); o.stop(t + dur + 0.05);
 }
+// نغمات جاهزة كملفات في الريبو (audio/) — مش مولّدة وقت التشغيل
+const SND = { in: 'audio/ring.mp3', out: 'audio/ringback.mp3', msg: 'audio/msg.mp3' };
+const sndEls = {};
+function snd(name, loop) {
+  try {
+    let a = sndEls[name];
+    if (!a) { a = new Audio(SND[name]); a.preload = 'auto'; sndEls[name] = a; }
+    a.loop = !!loop; a.volume = name === 'msg' ? 0.85 : 1; try { a.currentTime = 0; } catch (_) {}
+    const p = a.play(); if (p && p.catch) p.catch(() => {});
+    return a;
+  } catch (_) { return null; }
+}
+function sndStop(name) { const a = sndEls[name]; if (a) { try { a.pause(); a.currentTime = 0; } catch (_) {} } }
 function ringOnce() { [0, 0.25, 0.5, 0.75].forEach(w => { tone(880, 0.18, w); tone(1100, 0.18, w + 0.02, 0.08); }); }
 function startRing(incoming) {
   stopRing();
-  const f = incoming ? ringOnce : () => { tone(440, 0.8, 0, 0.08); tone(480, 0.8, 0, 0.08); };
-  f(); ringTimer = setInterval(() => { f(); if (incoming && navigator.vibrate) navigator.vibrate([400, 200, 400]); }, incoming ? 2000 : 3000);
+  const a = snd(incoming ? 'in' : 'out', true);
+  const buzz = () => { if (incoming && navigator.vibrate) navigator.vibrate([400, 200, 400]); };
+  buzz();
+  ringTimer = setInterval(buzz, 4000);
+  // لو الملف مشتغلش (متصفح بيمنع التشغيل التلقائي) نرجع لنغمة مولّدة
+  setTimeout(() => {
+    if (ringTimer === null) return;
+    if (!a || a.paused) { const f = incoming ? ringOnce : () => { tone(440, 0.8, 0, 0.08); tone(480, 0.8, 0, 0.08); }; f(); ringTimer2 = setInterval(f, incoming ? 2000 : 3000); }
+  }, 600);
 }
-function stopRing() { clearInterval(ringTimer); ringTimer = null; if (navigator.vibrate) navigator.vibrate(0); }
-function pingSound() { tone(660, 0.12); tone(990, 0.16, 0.1); }
+function stopRing() { clearInterval(ringTimer); clearInterval(ringTimer2); ringTimer = null; ringTimer2 = null; sndStop('in'); sndStop('out'); if (navigator.vibrate) navigator.vibrate(0); }
+function pingSound() { if (!snd('msg')) { tone(660, 0.12); tone(990, 0.16, 0.1); } }
 
 // ---------- calls (WebRTC, 1:1) ----------
 let call = null;
@@ -1134,27 +1170,117 @@ function renderCall() {
   let n = document.getElementById('callui'); if (n) n.remove();
   n = el('div', { class: 'call', id: 'callui' });
   const p = c.peer;
-  if (c.state === 'connected' && c.video) {
+  if (c.state === 'connected' && (c.video || c.peerSharing)) {
     const rv = el('video', { id: 'rv', autoplay: true, playsinline: true });
     const lv = el('video', { id: 'lv', class: 'local', autoplay: true, playsinline: true });
     rv.srcObject = c.remote; lv.srcObject = c.local; lv.muted = true;
-    n.append(rv, lv, el('div', { class: 'info' }, el('h2', {}, p.display_name), el('p', { id: 'ctimer' }, '00:00'), el('p', { class: 'ok' }, '✅ اتوصلت')));
+    if (c.inMuted) rv.muted = true;
+    c.remoteVid = rv; c.remoteEl = null;
+    if (c.outId) applySink(rv, c.outId);
+    n.append(rv);
+    if (c.video) n.append(lv);
+    n.append(el('div', { class: 'info' }, el('h2', {}, p.display_name), el('p', { id: 'ctimer' }, '00:00'), el('p', { class: 'ok' }, c.peerSharing ? '🖥 بيشارك الشاشة' : '✅ اتوصلت')));
   } else {
     n.append(avatar(p), el('h2', {}, p.display_name), el('p', { id: 'cstate' }, callStateText(c)));
-    if (c.state === 'connected') { const a = el('audio', { autoplay: true }); a.srcObject = c.remote; n.append(a, el('p', { id: 'ctimer' }, '00:00'), el('p', { class: 'ok' }, '✅ اتوصلت')); }
-  }
-  const acts = el('div', { class: c.state === 'connected' && c.video ? 'ov' : 'acts' });
-  if (c.state === 'incoming') acts.append(el('button', { class: 'ib red', onclick: () => endCall(true, 'decline') }, '✖'), el('button', { class: 'ib grn', onclick: acceptCall }, '✔'));
-  else {
     if (c.state === 'connected') {
-      acts.append(el('button', { class: 'ib', onclick: e => { const t = c.local.getAudioTracks()[0]; if (t) { t.enabled = !t.enabled; e.target.textContent = t.enabled ? '🎤' : '🔇'; } } }, '🎤'));
-      if (c.video) acts.append(el('button', { class: 'ib', title: 'قلب الكاميرا', onclick: flipCam }, '🔄'));
-      if (c.video) acts.append(el('button', { class: 'ib', onclick: e => { const t = c.local.getVideoTracks()[0]; if (t) { t.enabled = !t.enabled; e.target.textContent = t.enabled ? '📷' : '🚫'; } } }, '📷'));
+      const a = el('audio', { autoplay: true }); a.srcObject = c.remote;
+      if (c.inMuted) a.muted = true;
+      c.remoteEl = a; c.remoteVid = null;
+      if (c.outId) applySink(a, c.outId);
+      n.append(a, el('p', { id: 'ctimer' }, '00:00'), el('p', { class: 'ok' }, '✅ اتوصلت'));
     }
-    acts.append(el('button', { class: 'ib red', onclick: () => endCall(true, 'hangup') }, '✖'));
+  }
+  const live = c.state === 'connected';
+  const acts = el('div', { class: (live && c.video ? 'ov ' : 'acts ') + 'cbar' });
+  if (c.state === 'incoming') acts.append(el('button', { class: 'ib red', title: 'رفض', onclick: () => endCall(true, 'decline') }, ico('hang', 22)), el('button', { class: 'ib grn', title: 'رد', onclick: acceptCall }, ico('phone', 22)));
+  else {
+    if (live) {
+      acts.append(cbtn(c.micOn === false ? 'micoff' : 'mic', 'كتم المايك', toggleMic, c.micOn === false));
+      acts.append(cbtn(c.inMuted ? 'speakeroff' : 'speaker', 'كتم الصوت', toggleInMute, !!c.inMuted));
+      acts.append(cbtn('chev', 'الأجهزة', deviceSheet, false));
+      if (c.video) acts.append(cbtn(c.camOn === false ? 'camoff' : 'video', 'الكاميرا', toggleCam, c.camOn === false));
+      if (c.video) acts.append(cbtn('stop', 'اقلب', flipCam, false));
+      if (c.sharing) acts.append(cbtn('screen', 'اقفل الشير', stopShare1, true));
+      else if (canShare()) acts.append(cbtn('screen', 'شير الشاشة', startShare1, false));
+    }
+    acts.append(el('button', { class: 'ib red', title: 'إنهاء', onclick: () => endCall(true, 'hangup') }, ico('hang', 22)));
   }
   n.append(acts); document.body.append(n);
   if (c.state === 'connected') { c.t0 = c.t0 || Date.now(); clearInterval(c.tick); c.tick = setInterval(() => { const t = document.getElementById('ctimer'); if (t) t.textContent = durText((Date.now() - c.t0) / 1000); }, 1000); }
+}
+// ---------- أدوات شاشة المكالمة ----------
+const canShare = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+const canSink = () => !!(window.HTMLMediaElement && HTMLMediaElement.prototype.setSinkId);
+function cbtn(name, label, onclick, on) {
+  return el('button', { class: 'cbtn' + (on ? ' on' : ''), title: label, onclick }, ico(name, 22), el('span', {}, label));
+}
+function toggleMic() {
+  const c = call; if (!c) return; const t = c.local.getAudioTracks()[0]; if (!t) return;
+  t.enabled = !t.enabled; c.micOn = t.enabled; renderCall();
+}
+function toggleInMute() {
+  const c = call; if (!c) return; c.inMuted = !c.inMuted;
+  [c.remoteEl, c.remoteVid].forEach(n => { if (n) n.muted = !!c.inMuted; });
+  renderCall();
+}
+function toggleCam() {
+  const c = call; if (!c) return; const t = c.local.getVideoTracks()[0]; if (!t) return;
+  t.enabled = !t.enabled; c.camOn = t.enabled; renderCall();
+}
+function applySink(node, id) { if (!node || !canSink() || !id) return; try { const r = node.setSinkId(id); if (r && r.catch) r.catch(() => {}); } catch (_) {} }
+async function setOut(id) {
+  const c = call; if (!c) return; c.outId = id;
+  [c.remoteEl, c.remoteVid].forEach(n => applySink(n, id));
+}
+async function deviceSheet() {
+  const c = call; if (!c) return;
+  let list = []; try { list = await navigator.mediaDevices.enumerateDevices(); } catch (_) {}
+  const mics = list.filter(d => d.kind === 'audioinput');
+  const outs = list.filter(d => d.kind === 'audiooutput');
+  const curMic = c.micId || ((c.local.getAudioTracks()[0] || {}).getSettings ? c.local.getAudioTracks()[0].getSettings().deviceId : null);
+  const rows = [el('h3', {}, 'المايك')];
+  if (!mics.length) rows.push(el('p', { class: 'devhint' }, 'مفيش أجهزة ظاهرة — لازم تسمح بالميكروفون الأول'));
+  mics.forEach((d, i) => rows.push(el('button', { class: 'devrow' + (d.deviceId === curMic ? ' on' : ''), onclick: () => { m.remove(); switchMic(d.deviceId); } }, d.label || ('مايك ' + (i + 1)))));
+  if (canSink()) {
+    rows.push(el('h3', { style: 'margin-top:16px' }, 'السماعة'));
+    outs.forEach((d, i) => rows.push(el('button', { class: 'devrow' + (d.deviceId === c.outId ? ' on' : ''), onclick: () => { m.remove(); setOut(d.deviceId); } }, d.label || ('سماعة ' + (i + 1)))));
+  }
+  const m = sheet(rows);
+}
+async function switchMic(id) {
+  const c = call; if (!c) return;
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id }, echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: { ideal: 48000 } } }); }
+  catch (_) { return toast('مش قادر أفتح المايك ده'); }
+  const nt = st.getAudioTracks()[0]; const old = c.local.getAudioTracks()[0];
+  const sndr = c.pc ? c.pc.getSenders().find(x => x.track === old) : null;
+  if (sndr) { try { await sndr.replaceTrack(nt); } catch (_) {} }
+  else if (c.pc) { try { tuneSender(c.pc.addTrack(nt, c.local)); } catch (_) {} }
+  if (old) { c.local.removeTrack(old); old.stop(); }
+  c.local.addTrack(nt); nt.enabled = c.micOn !== false; c.micId = id; tuneSender(sndr);
+  toast('المايك اتغير');
+}
+function shareSender() {
+  const c = call; if (!c || !c.pc) return null;
+  return c.pc.getSenders().find(x => x.track && x.track.kind === 'video') || c.shareSender || null;
+}
+async function startShare1() {
+  const c = call; if (!c || c.sharing) return;
+  if (!canShare()) return toast('الجهاز ده (زي الآيفون) مش بيدعم مشاركة الشاشة');
+  let st; try { st = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 12 }, audio: false }); } catch (_) { return; }
+  const t = st.getVideoTracks()[0]; const s = shareSender();
+  if (!s) { try { t.stop(); } catch (_) {} return toast('مش قادر أبدأ الشير في المكالمة دي'); }
+  try { await s.replaceTrack(t); } catch (_) { try { t.stop(); } catch (_) {} return toast('مش قادر أبدأ الشير'); }
+  try { const pr = s.getParameters(); if (!pr.encodings || !pr.encodings.length) pr.encodings = [{}]; pr.encodings[0].maxBitrate = 300000; const r = s.setParameters(pr); if (r && r.catch) r.catch(() => {}); } catch (_) {}
+  c.screen = t; c.sharing = true; t.onended = () => stopShare1();
+  sig({ t: 'share', on: true }); renderCall();
+}
+async function stopShare1() {
+  const c = call; if (!c || !c.sharing) return;
+  const cam = c.local.getVideoTracks()[0] || null; const s = shareSender();
+  if (s) { try { await s.replaceTrack(cam); } catch (_) {} }
+  if (c.screen) { try { c.screen.stop(); } catch (_) {} }
+  c.screen = null; c.sharing = false;
+  sig({ t: 'share', on: false }); renderCall();
 }
 function setCallState(t) { const s = document.getElementById('cstate'); if (s) s.textContent = t; }
 async function flipCam() {
@@ -1166,8 +1292,10 @@ async function flipCam() {
     c.local.removeTrack(cur); cur.stop(); c.local.addTrack(nt); const lv = document.getElementById('lv'); if (lv) lv.srcObject = c.local;
   } catch (_) { toast('مش قادر أقلب الكاميرا'); }
 }
-async function getMedia(video) {
-  try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }, video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } : false }); }
+async function getMedia(video, micId) {
+  const aud = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: { ideal: 48000 } };
+  if (micId) aud.deviceId = { exact: micId };
+  try { return await navigator.mediaDevices.getUserMedia({ audio: aud, video: video ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } : false }); }
   catch (_) { toast('لازم تسمح بالميكروفون' + (video ? ' والكاميرا' : '')); return null; }
 }
 async function logCall(c, status) {
@@ -1210,8 +1338,13 @@ async function joinCallChannel() {
 function sig(payload) { if (call && call.ch) call.ch.send({ type: 'broadcast', event: 'sig', payload: { ...payload, from: me.id } }); }
 function makePC() {
   const c = call; const pc = new RTCPeerConnection(ICE); c.pc = pc;
-  c.local.getTracks().forEach(t => pc.addTrack(t, c.local));
-  pc.ontrack = e => { (e.streams[0] ? e.streams[0].getTracks() : [e.track]).forEach(t => c.remote.addTrack(t)); };
+  c.local.getTracks().forEach(t => { const s = pc.addTrack(t, c.local); tuneSender(s); });
+  // مكالمة صوت بس: بنجهز مخرج فيديو متبادل عشان الشير يشتغل من أي ناحية من غير إعادة تفاوض
+  if (!c.video && canShare()) { try { c.shareTx = pc.addTransceiver('video', { direction: 'sendrecv' }); c.shareSender = c.shareTx.sender; } catch (_) {} }
+  pc.ontrack = e => {
+    (e.streams[0] ? e.streams[0].getTracks() : [e.track]).forEach(t => c.remote.addTrack(t));
+    if (e.track.kind === 'video' && call === c && c.state === 'connected') renderCall();
+  };
   pc.onicecandidate = e => { if (e.candidate) sig({ t: 'ice', c: e.candidate.toJSON() }); };
   const giveUp = () => { if (call !== c) return; toast('مش قادر يوصّل المكالمة. ممكن الشبكة بتمنع الاتصال المباشر، جرب شبكة تانية'); endCall(true, 'hangup'); };
   const restart = async () => {
@@ -1245,6 +1378,8 @@ async function onSignal(p) {
     for (const x of c.pending) await c.pc.addIceCandidate(x).catch(() => {}); c.pending = [];
   } else if (p.t === 'ice') {
     if (c.pc && c.pc.remoteDescription) await c.pc.addIceCandidate(p.c).catch(() => {}); else c.pending.push(p.c);
+  } else if (p.t === 'share') {
+    c.peerSharing = !!p.on; if (c.state === 'connected') renderCall();
   } else if (['hangup', 'cancel', 'decline'].includes(p.t)) {
     toast(p.t === 'decline' ? 'رفض المكالمة' : p.t === 'cancel' ? 'المكالمة فاتتك' : 'المكالمة خلصت');
     endCall(false, null, p.t);
@@ -1260,6 +1395,7 @@ function endCall(notify, kind, reason) {
   const c = call; if (!c) return; call = null;
   if (notify && c.ch) { c.ch.send({ type: 'broadcast', event: 'sig', payload: { t: kind || 'hangup', from: me.id } }); if (kind === 'cancel' && c.caller) sendOnce('inbox:' + c.peer.id, { t: 'cancel', callId: c.id, from: me.id }); }
   stopRing(); clearTimeout(c.timeout); clearInterval(c.tick); clearInterval(c.inviteTimer); clearTimeout(c.iceT1); clearTimeout(c.iceT2); clearTimeout(c.dropT);
+  if (c.screen) { try { c.screen.stop(); } catch (_) {} }
   if (c.local) c.local.getTracks().forEach(t => t.stop());
   if (c.pc) c.pc.close();
   if (c.ch) setTimeout(() => sb.removeChannel(c.ch), 800);
