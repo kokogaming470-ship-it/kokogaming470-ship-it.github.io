@@ -268,7 +268,7 @@ function authView() {
           el('a', { href: DL.apk, download: 'shilla-android.apk' }, ic('<rect x="6" y="9" width="12" height="10" rx="3"/><path d="M8.6 9 7 5.6M15.4 9 17 5.6M9.8 13h.01M14.2 13h.01"/>'), 'أندرويد'),
           el('button', { onclick: () => downloadSheet('pc') }, ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/>'), 'كمبيوتر'),
           el('button', { onclick: () => downloadSheet('ios') }, ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5.4h2"/>'), 'آيفون')),
-        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.03')))));
+        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.04')))));
   };
   render();
   return root;
