@@ -268,7 +268,7 @@ function authView() {
           el('a', { href: DL.apk, download: 'shilla-android.apk' }, ic('<rect x="6" y="9" width="12" height="10" rx="3"/><path d="M8.6 9 7 5.6M15.4 9 17 5.6M9.8 13h.01M14.2 13h.01"/>'), 'أندرويد'),
           el('button', { onclick: () => downloadSheet('pc') }, ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/>'), 'كمبيوتر'),
           el('button', { onclick: () => downloadSheet('ios') }, ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5.4h2"/>'), 'آيفون')),
-        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.04')))));
+        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.05')))));
   };
   render();
   return root;
@@ -836,6 +836,7 @@ async function tusUpload(cid, file, onProgress) {
 async function r2Upload(cid, file, onProgress) {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) throw new Error('no session');
+  try { console.error('r2 req', cid, file && file.name, file && file.type, file && file.size, typeof file); } catch (_) {}
   const r = await fetch(cfg.SUPABASE_URL + '/functions/v1/upload-url', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + session.access_token, apikey: cfg.SUPABASE_ANON_KEY, 'content-type': 'application/json' },

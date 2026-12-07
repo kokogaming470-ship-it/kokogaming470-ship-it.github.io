@@ -1,4 +1,4 @@
-const V = 'shilla-v12';
+const V = 'shilla-v13';
 const CORE = ['./', 'index.html', 'app.js', 'config.js', 'ice-config.js', 'audio/ring.mp3', 'audio/ringback.mp3', 'audio/msg.mp3', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(async c => { await Promise.all(CORE.map(u => c.add(u).catch(() => {}))); }).then(() => self.skipWaiting()));
