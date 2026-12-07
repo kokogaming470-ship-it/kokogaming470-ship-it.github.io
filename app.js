@@ -272,7 +272,7 @@ function authView() {
           el('a', { href: DL.apk, download: 'shilla-android.apk' }, ic('<rect x="6" y="9" width="12" height="10" rx="3"/><path d="M8.6 9 7 5.6M15.4 9 17 5.6M9.8 13h.01M14.2 13h.01"/>'), 'أندرويد'),
           el('button', { onclick: () => downloadSheet('pc') }, ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6"/>'), 'كمبيوتر'),
           el('button', { onclick: () => downloadSheet('ios') }, ic('<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 5.4h2"/>'), 'آيفون')),
-        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات')))));
+        el('div', { class: 'foot' }, 'مجاني بالكامل · بدون إعلانات · v1.2.01')))));
   };
   render();
   return root;
@@ -1195,13 +1195,13 @@ function renderCall() {
   if (c.state === 'incoming') acts.append(el('button', { class: 'ib red', title: 'رفض', onclick: () => endCall(true, 'decline') }, ico('hang', 22)), el('button', { class: 'ib grn', title: 'رد', onclick: acceptCall }, ico('phone', 22)));
   else {
     if (live) {
+      if (c.sharing) acts.append(cbtn('screen', 'اقفل الشير', stopShare1, true));
+      else if (canShare()) acts.append(hiBtn('screen', 'شير الشاشة', startShare1));
       acts.append(cbtn(c.micOn === false ? 'micoff' : 'mic', 'كتم المايك', toggleMic, c.micOn === false));
       acts.append(cbtn(c.inMuted ? 'speakeroff' : 'speaker', 'كتم الصوت', toggleInMute, !!c.inMuted));
       acts.append(cbtn('chev', 'الأجهزة', deviceSheet, false));
       if (c.video) acts.append(cbtn(c.camOn === false ? 'camoff' : 'video', 'الكاميرا', toggleCam, c.camOn === false));
       if (c.video) acts.append(cbtn('stop', 'اقلب', flipCam, false));
-      if (c.sharing) acts.append(cbtn('screen', 'اقفل الشير', stopShare1, true));
-      else if (canShare()) acts.append(cbtn('screen', 'شير الشاشة', startShare1, false));
     }
     acts.append(el('button', { class: 'ib red', title: 'إنهاء', onclick: () => endCall(true, 'hangup') }, ico('hang', 22)));
   }
@@ -1211,8 +1211,9 @@ function renderCall() {
 // ---------- أدوات شاشة المكالمة ----------
 const canShare = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
 const canSink = () => !!(window.HTMLMediaElement && HTMLMediaElement.prototype.setSinkId);
-function cbtn(name, label, onclick, on) {
-  return el('button', { class: 'cbtn' + (on ? ' on' : ''), title: label, onclick }, ico(name, 22), el('span', {}, label));
+function hiBtn(name, label, onclick) { return cbtn(name, label, onclick, false, true); }
+function cbtn(name, label, onclick, on, hi) {
+  return el('button', { class: 'cbtn' + (on ? ' on' : '') + (hi ? ' hi' : ''), title: label, onclick }, ico(name, 22), el('span', {}, label));
 }
 function toggleMic() {
   const c = call; if (!c) return; const t = c.local.getAudioTracks()[0]; if (!t) return;

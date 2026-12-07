@@ -241,7 +241,7 @@ input::placeholder{color:var(--mut2)}
 .viewer img{max-width:96vw;max-height:92vh;border-radius:8px}
 
 /* ---------------- modal / sheet ---------------- */
-.modal{position:fixed;inset:0;background:rgba(4,5,8,.66);z-index:50;display:flex;align-items:flex-end;justify-content:center;
+.modal{position:fixed;inset:0;background:rgba(4,5,8,.66);z-index:130;display:flex;align-items:flex-end;justify-content:center;
   animation:fadein .16s both}
 .sheet{background:var(--surface);width:100%;max-width:460px;border:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0;
   padding:22px 20px;max-height:86dvh;overflow:auto}
@@ -272,6 +272,9 @@ input::placeholder{color:var(--mut2)}
 .cbtn span{font-size:10.5px;line-height:1.15;color:var(--tx2);white-space:nowrap}
 .cbtn:hover{border-color:var(--line2);background:var(--surface)}
 .cbtn.on{background:var(--gold);border-color:var(--gold);color:#151207}
+.cbtn.hi{border-color:var(--gold);color:var(--gold);background:rgba(217,178,106,.08)}
+.cbtn.hi span{color:var(--gold)}
+.cbtn.hi.on span{color:#151207}
 .cbtn.on span{color:#151207}
 .devrow{display:flex;width:100%;align-items:center;gap:10px;padding:13px 14px;background:var(--surface2);
   border:1px solid var(--line);border-radius:12px;color:var(--tx);font:inherit;font-size:14px;text-align:start;
