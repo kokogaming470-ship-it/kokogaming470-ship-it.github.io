@@ -29,8 +29,17 @@ aviationweather.gov METAR (ground station observations), USGS (earthquakes), Big
 | `/downloads/android/proj/` | Android project: `AndroidManifest.xml`, `src/`, `res/` |
 | `/downloads/android/build.sh` | The build script |
 
-The sandbox is disposable. The durable copies of the web assets, the Android project and the
-signing key are described under "Durable copies" below.
+The sandbox is disposable: `/downloads` does not survive. The durable copy of the web assets and
+the Android project is `arda-weather-src.tar.gz.b64` in the private repo `arda-weather-build`
+(base64 of a tar.gz holding `weather/` and `android/proj/`). Restore it before building:
+
+```bash
+base64 -d arda-weather-src.tar.gz.b64 > arda-weather-src.tar.gz
+tar xzf arda-weather-src.tar.gz          # gives weather/ and android/proj/
+```
+
+The toolchain itself (JDK, build-tools, platform jar) is downloaded fresh; only the sources and
+the signing key matter.
 
 ## Build steps
 
@@ -66,8 +75,11 @@ Never generate a new keystore.
 
 Where the key and its password live:
 
-- `release.jks` is kept in the **private** repository `arda-weather-build` on this account
-  (file `release.jks`, with `SIGNING.md` next to it). It is deliberately not in this public repo.
+- `release.jks` is kept in the **private** repository `arda-weather-build` on this account,
+  stored as `release.jks.b64` (base64; the browser used to publish it could not complete a binary
+  upload). Recreate it with `base64 -d release.jks.b64 > release.jks`. `SIGNING.md` in that repo
+  repeats the alias, the fingerprint and the password location. The key is deliberately not in
+  this public repo.
 - The keystore password is stored in the user's **Instinct vault**, login entry named
   `Arda Weather APK signing keystore (alias arda)` (username field holds the alias `arda`).
   Retrieve it with the vault's copy-to-file action and read it inside the command that needs it;
